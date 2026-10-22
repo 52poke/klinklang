@@ -25,6 +25,9 @@
     "tsx": "^4.23.5"
   },
   "dependencies": {
+    "@earendil-works/chord": "1.4.0",
+    "@earendil-works/pi-ai": "1.4.0",
+    "@earendil-works/pi-durable": "1.4.0",
     "@fastify/awilix": "^8.2.0",
     "@fastify/cookie": "^11.1.2",
     "@fastify/error": "^4.2.0",

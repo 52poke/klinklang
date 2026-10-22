@@ -76,7 +76,8 @@ export class TerminologyService {
       const item = texts.get(key) ?? { source: '', result: '', category: term.category }
       if (term.lang === sourceLng) {
         item.source = term.text
-      } else {
+      }
+      if (term.lang === resultLng) {
         item.result = term.text
       }
       texts.set(key, item)
@@ -85,15 +86,18 @@ export class TerminologyService {
     return Array.from(texts.values()).sort((lhs, rhs) => rhs.source.length - lhs.source.length)
   }
 
-  async getTerminologyPairsForText (
+  async lookupTerminology (
     sourceLng: string,
     resultLng: string,
-    text: string,
-    categories?: string[]
-  ): Promise<TerminologyPair[]> {
-    const all = await this.getTerminologyPairs(sourceLng, resultLng, categories)
-    // Substring matches are candidates for the LLM to assess in context, not replacement rules.
-    const matched = all.filter(item => item.source !== '' && item.result !== '' && text.includes(item.source))
-    return matched.sort((lhs, rhs) => rhs.source.length - lhs.source.length)
+    terms: string[]
+  ): Promise<Array<{ term: string; matches: Array<{ source: string; target: string; category: string }> }>> {
+    const pairs = await this.getTerminologyPairs(sourceLng, resultLng)
+    const normalize = (term: string): string => term.normalize('NFKC').trim().toLowerCase()
+    return terms.map(term => ({
+      term,
+      matches: pairs
+        .filter(item => item.source !== '' && item.result !== '' && normalize(item.source) === normalize(term))
+        .map(item => ({ source: item.source, target: item.result, category: item.category }))
+    }))
   }
 }
