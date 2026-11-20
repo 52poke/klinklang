@@ -2,7 +2,7 @@
   "name": "@mudkipme/klinklang-server",
   "version": "0.6.0",
   "type": "module",
-  "description": "A collection of utilities of 52Poké Wiki.",
+  "description": "A collection of utilities of 52Pok\u00e9 Wiki.",
   "author": "Mudkip <i@mudkip.me>",
   "homepage": "https://github.com/mudkipme/klinklang#readme",
   "license": "BSD-3-Clause",
@@ -15,7 +15,8 @@
     "start": "tsx watch src/index.ts",
     "serve": "NODE_ENV=production node dist/index.js",
     "test": "node --import tsx --test test/*.test.ts",
-    "test:redis": "node --import tsx --test test/worker-redis.e2e.test.ts"
+    "test:redis": "node --import tsx --test test/worker-redis.e2e.test.ts",
+    "test:jetstream": "node --import tsx --test test/eventbus-jetstream.e2e.test.ts"
   },
   "bugs": {
     "url": "https://github.com/mudkipme/klinklang/issues"
@@ -36,6 +37,8 @@
     "@fastify/type-provider-zod": "^1.0.0",
     "@mudkipme/klinklang-domain": "workspace:*",
     "@mudkipme/klinklang-prisma": "workspace:*",
+    "@nats-io/jetstream": "^3.4.0",
+    "@nats-io/transport-node": "^3.4.0",
     "@pnpm/find-workspace-dir": "^1000.1.5",
     "@prisma/adapter-pg": "^7.9.1",
     "@types/convict": "^6.1.6",
@@ -56,7 +59,6 @@
     "json-predicate": "^0.9.5",
     "jsonpath-plus": "^10.4.0",
     "jsonwebtoken": "^9.0.3",
-    "kafkajs": "^2.2.4",
     "lodash-es": "^4.18.1",
     "masto": "^8.0.0",
     "oauth-1.0a": "^2.2.6",

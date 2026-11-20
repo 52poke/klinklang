@@ -1,6 +1,12 @@
 name: Build Docker image and publish to GitHub Container Registry
 
 on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Image tag to publish
+        default: nats-jetstream
+        required: true
   push:
     branches:
     - main
@@ -27,4 +33,4 @@ jobs:
         platforms: linux/amd64
         push: true
         tags: |
-          ghcr.io/${{ github.repository_owner }}/klinklang:latest
+          ghcr.io/${{ github.repository_owner }}/klinklang:${{ inputs.image_tag || 'latest' }}

@@ -40,8 +40,8 @@ const launch = async (): Promise<void> => {
   }
 
   await bootstrap({ config, prisma })
-  await start({ config, prisma, notification, logger, redis })
-  await startCronScheduler({ prisma, redis, logger, notification })
+  const subscriber = await start({ config, prisma, notification, logger, redis })
+  const scheduler = await startCronScheduler({ prisma, redis, logger, notification })
   worker.run().catch((e: unknown) => {
     logger.error(e)
   })
@@ -52,6 +52,21 @@ const launch = async (): Promise<void> => {
   const buildRoot = workspaceRoot === undefined ? '.' : `${workspaceRoot}/packages/klinklang-client`
   const buildPath = join(buildRoot, 'build')
   const server = fastify({ loggerInstance: logger, trustProxy: true })
+  server.addHook('onClose', async () => {
+    scheduler.stop()
+    await subscriber.disconnect()
+    await worker.close()
+    await diContainer.cradle.queue.close()
+    await diContainer.cradle.subscriberRedis.quit()
+    await redis.quit()
+    await prisma.$disconnect()
+    await discordClient.destroy()
+  })
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.once(signal, () => {
+      server.close().catch((error: unknown) => { logger.error(error) })
+    })
+  }
   server.setValidatorCompiler(validatorCompiler)
   server.setSerializerCompiler(serializerCompiler)
   server.setErrorHandler(httpErrorHandler)

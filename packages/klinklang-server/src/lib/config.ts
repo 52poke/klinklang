@@ -101,14 +101,24 @@ const config = convict({
       env: 'WORKFLOW_INSTANCE_HISTORY_LIMIT'
     }
   },
-  kafka: {
-    brokers: {
-      doc: 'Kafka broker list',
+  nats: {
+    servers: {
+      doc: 'NATS server URLs',
       format: Array,
-      default: ['kafka:9092']
+      default: ['nats://localhost:4222']
     },
-    groupId: {
-      doc: 'Kafka consumer group id',
+    stream: {
+      doc: 'JetStream event stream',
+      format: String,
+      default: 'WIKI_EVENTS'
+    },
+    subjectPrefix: {
+      doc: 'Event subject prefix',
+      format: String,
+      default: 'wiki'
+    },
+    consumer: {
+      doc: 'Durable event consumer',
       format: String,
       default: 'klinklang'
     }
