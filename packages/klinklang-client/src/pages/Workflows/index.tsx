@@ -48,11 +48,7 @@ export const Workflows: React.FC = () => {
   const setPayloadDraft = useWorkflowListStore((state) => state.setPayloadDraft)
   const addWorkflow = useWorkflowListStore((state) => state.addWorkflow)
 
-  const canTriggerManual = useMemo(() => {
-    const groups = currentUser?.groups ?? []
-    return groups.includes('sysop') || groups.includes('bot')
-  }, [currentUser])
-  const canCreate = useMemo(() => {
+  const canManageRun = useMemo(() => {
     const groups = currentUser?.groups ?? []
     return groups.includes('sysop') || groups.includes('bot')
   }, [currentUser])
@@ -80,7 +76,7 @@ export const Workflows: React.FC = () => {
           </p>
         </div>
         <div className='flex flex-wrap items-center gap-2'>
-          {canCreate && (
+          {canManageRun && (
             <>
               <WorkflowImportControl onImported={addWorkflow} />
               <WorkflowCreateDialog
@@ -155,7 +151,7 @@ export const Workflows: React.FC = () => {
                       }}
                     >
                     <AlertDialogTrigger asChild>
-                      <Button disabled={!canTriggerManual || triggering[workflow.id]}>
+                      <Button disabled={!canManageRun || !workflow.enabled || triggering[workflow.id]}>
                         {triggering[workflow.id] ? 'Triggering…' : 'Trigger'}
                       </Button>
                     </AlertDialogTrigger>
@@ -173,7 +169,7 @@ export const Workflows: React.FC = () => {
                         <textarea
                           id={`payload-${workflow.id}`}
                           rows={5}
-                          className='shad-input shad-focus w-full rounded-lg border border-input bg-background px-3 py-2 text-xs text-foreground'
+                          className='w-full rounded-lg border border-input bg-background px-3 py-2 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
                           placeholder='{"key":"value"}'
                           value={payloadDrafts[workflow.id] ?? ''}
                           onChange={(event) => {
@@ -225,7 +221,7 @@ export const Workflows: React.FC = () => {
                   </div>
                 )}
               </div>
-              {lastTriggerResult[workflow.id] !== '' && (
+              {(lastTriggerResult[workflow.id] ?? '') !== '' && (
                 <div className='text-xs text-muted-foreground'>
                   {lastTriggerResult[workflow.id]}
                 </div>

@@ -57,6 +57,8 @@ export class MediaWikiOAuth {
     }, token))
 
     const response = await fetch(url, {
+      method,
+      body,
       headers: { ...headers }
     })
 

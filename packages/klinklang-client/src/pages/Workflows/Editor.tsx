@@ -242,7 +242,12 @@ export const WorkflowEditor: React.FC = () => {
   }
 
   const restoreHistory = (type: 'undo' | 'redo'): void => {
+    const target = type === 'undo' ? history.past.at(-1) : history.future.at(0)
+    if (target === undefined) return
     dispatch({ type })
+    setDefinitionText(JSON.stringify(target, null, 2))
+    setFieldIssues({})
+    setSelectedStateName(current => (current !== null && Object.hasOwn(target.States, current) ? current : target.StartAt))
     setInspectorVersion(value => value + 1)
     setSaveSuccess(null)
     setSaveError(null)

@@ -1,6 +1,6 @@
 export interface User {
   id: string
-  wikiId: number
+  wikiId: string
   name: string
   groups: string[]
   fediAccounts: FediAccount[]

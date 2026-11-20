@@ -28,7 +28,7 @@ export interface WorkflowListState {
   addWorkflow: (workflow: WorkflowMetadata) => void
 }
 
-export const useWorkflowListStore = create<WorkflowListState>((set, get) => ({
+export const useWorkflowListStore = create<WorkflowListState>((set) => ({
   workflows: [],
   loading: false,
   error: null,
@@ -142,7 +142,7 @@ export interface WorkflowDetailState {
   clear: () => void
 }
 
-export const useWorkflowDetailStore = create<WorkflowDetailState>((set) => ({
+export const useWorkflowDetailStore = create<WorkflowDetailState>((set, get) => ({
   workflowId: null,
   workflow: null,
   definition: null,
@@ -152,6 +152,9 @@ export const useWorkflowDetailStore = create<WorkflowDetailState>((set) => ({
     set({ loading: true, error: null, workflowId })
     try {
       const response = await fetch(`/api/workflow/${workflowId}/actions`)
+      if (get().workflowId !== workflowId) {
+        return
+      }
       if (response.status === 401) {
         set({ error: 'Please log in to view workflow details.', definition: null, workflow: null, loading: false })
         return
@@ -161,8 +164,14 @@ export const useWorkflowDetailStore = create<WorkflowDetailState>((set) => ({
         return
       }
       const data = workflowDetailResponseSchema.parse(await readJson(response))
+      if (get().workflowId !== workflowId) {
+        return
+      }
       set({ definition: data.definition, workflow: data.workflow, loading: false })
     } catch (err) {
+      if (get().workflowId !== workflowId) {
+        return
+      }
       set({ error: err instanceof Error ? err.message : 'Failed to load workflow actions.', loading: false })
     }
   },
@@ -191,7 +200,7 @@ export interface WorkflowInstancesState {
   clear: () => void
 }
 
-export const useWorkflowInstancesStore = create<WorkflowInstancesState>((set) => ({
+export const useWorkflowInstancesStore = create<WorkflowInstancesState>((set, get) => ({
   workflowId: null,
   instances: [],
   loading: false,
@@ -202,6 +211,9 @@ export const useWorkflowInstancesStore = create<WorkflowInstancesState>((set) =>
     set({ loading: !silent, error: null, workflowId })
     try {
       const response = await fetch(`/api/workflow/${workflowId}/instances`)
+      if (get().workflowId !== workflowId) {
+        return
+      }
       if (response.status === 401) {
         set({ error: 'Please log in to view workflow instances.', instances: [], loading: false })
         return
@@ -211,8 +223,14 @@ export const useWorkflowInstancesStore = create<WorkflowInstancesState>((set) =>
         return
       }
       const data = workflowInstancesResponseSchema.parse(await readJson(response))
+      if (get().workflowId !== workflowId) {
+        return
+      }
       set({ instances: data.instances, loading: false, lastUpdatedAt: Date.now() })
     } catch (err) {
+      if (get().workflowId !== workflowId) {
+        return
+      }
       set({ error: err instanceof Error ? err.message : 'Failed to load workflow instances.', loading: false })
     }
   },

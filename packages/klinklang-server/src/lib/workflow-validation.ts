@@ -10,6 +10,7 @@ import {
 } from '@mudkipme/klinklang-domain'
 import { CronExpressionParser } from 'cron-parser'
 import { isActionType, validateActionInput } from '../actions/register.ts'
+import { isValidEventTopic } from './eventbus.ts'
 import {
   validateChoiceConditionPaths,
   validateJSONPath,
@@ -119,11 +120,21 @@ function validateTriggers (triggers: WorkflowTrigger[]): string[] {
         issues.push(`triggers.${index}.pattern: invalid cron pattern`)
       }
     } else if (trigger.type === 'TRIGGER_EVENTBUS') {
+      if (!isValidEventTopic(trigger.topic)) {
+        issues.push(`triggers.${index}.topic: invalid event topic`)
+      }
       validateJSONPath(trigger.throttleKeyPath, `triggers.${index}.throttleKeyPath`, issues)
     }
   })
   return issues
 }
+
+const forbiddenResultPathSegments = new Set(['__proto__', 'constructor', 'prototype'])
+
+const isValidResultPath = (path: string): boolean => (
+  /^\$(?:\.[^.\[\]]+)*$/v.test(path)
+  && !path.slice(2).split('.').some(segment => forbiddenResultPathSegments.has(segment))
+)
 
 function hasDynamicParameter (value: unknown): boolean {
   if (isParameterTemplate(value)) return true
@@ -154,8 +165,7 @@ function validateStateMachineDefinition (definition: StateMachineDefinition): st
         }
         validateJSONPath(state.InputPath, `States.${stateName}.InputPath`, issues)
         validateJSONPath(state.OutputPath, `States.${stateName}.OutputPath`, issues)
-        if (state.ResultPath !== undefined && state.ResultPath !== null
-          && !/^\$(?:\.[^.\[\]]+)*$/v.test(state.ResultPath)) {
+        if (state.ResultPath !== undefined && state.ResultPath !== null && !isValidResultPath(state.ResultPath)) {
           issues.push(`States.${stateName}.ResultPath: unsupported result path`)
         }
         validateParameterPaths(state.Parameters, `States.${stateName}.Parameters`, issues)
@@ -164,8 +174,7 @@ function validateStateMachineDefinition (definition: StateMachineDefinition): st
       case 'Pass': {
         validateJSONPath(state.InputPath, `States.${stateName}.InputPath`, issues)
         validateJSONPath(state.OutputPath, `States.${stateName}.OutputPath`, issues)
-        if (state.ResultPath !== undefined && state.ResultPath !== null
-          && !/^\$(?:\.[^.\[\]]+)*$/v.test(state.ResultPath)) {
+        if (state.ResultPath !== undefined && state.ResultPath !== null && !isValidResultPath(state.ResultPath)) {
           issues.push(`States.${stateName}.ResultPath: unsupported result path`)
         }
         validateParameterPaths(state.Parameters, `States.${stateName}.Parameters`, issues)

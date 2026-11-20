@@ -5,7 +5,7 @@ import { Button } from '../../components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card'
 import { Separator } from '../../components/ui/separator'
 import { useUserStore } from '../../store/user'
-import { useWorkflowInstancesStore } from '../../store/workflows'
+import { useWorkflowDetailStore, useWorkflowInstancesStore } from '../../store/workflows'
 
 const formatTime = (value?: number): string => {
   if (value === undefined) return '—'
@@ -100,6 +100,8 @@ const StepInspection: React.FC<{ step: WorkflowStepExecution; index: number }> =
 export const WorkflowInstances: React.FC = () => {
   const { workflowId } = useParams<{ workflowId: string }>()
   const { currentUser } = useUserStore()
+  const workflow = useWorkflowDetailStore((state) => state.workflow)
+  const fetchDetail = useWorkflowDetailStore((state) => state.fetchDetail)
   const instances = useWorkflowInstancesStore((state) => state.instances)
   const loading = useWorkflowInstancesStore((state) => state.loading)
   const mutating = useWorkflowInstancesStore((state) => state.mutating)
@@ -111,6 +113,19 @@ export const WorkflowInstances: React.FC = () => {
   const setInstancesError = useWorkflowInstancesStore((state) => state.setError)
   const clearInstances = useWorkflowInstancesStore((state) => state.clear)
   const canView = useMemo(() => currentUser !== null, [currentUser])
+  const canManage = useMemo(() => {
+    if (currentUser === null || workflow === null || workflow.id !== workflowId) {
+      return false
+    }
+    const isOwner = workflow.userId !== null && workflow.userId === currentUser.id
+    return workflow.isPrivate ? isOwner : isOwner || currentUser.groups.includes('sysop')
+  }, [currentUser, workflow, workflowId])
+
+  useEffect(() => {
+    if (canView && workflowId !== undefined && workflow?.id !== workflowId) {
+      void fetchDetail(workflowId)
+    }
+  }, [canView, fetchDetail, workflow?.id, workflowId])
 
   const fetchInstances = useCallback(async () => {
     if (workflowId === undefined) {
@@ -123,7 +138,7 @@ export const WorkflowInstances: React.FC = () => {
 
   useEffect(() => {
     void fetchInstances()
-    const timer = workflowId === undefined
+    const timer = workflowId === undefined || !canView
       ? undefined
       : window.setInterval(() => {
           if (document.visibilityState === 'visible') void fetchInstancesFromStore(workflowId, true)
@@ -132,7 +147,7 @@ export const WorkflowInstances: React.FC = () => {
       if (timer !== undefined) window.clearInterval(timer)
       clearInstances()
     }
-  }, [clearInstances, fetchInstances, fetchInstancesFromStore, workflowId])
+  }, [canView, clearInstances, fetchInstances, fetchInstancesFromStore, workflowId])
 
   return (
     <div className='flex flex-col gap-4'>
@@ -177,18 +192,20 @@ export const WorkflowInstances: React.FC = () => {
                 {instance.failureReason !== undefined && (
                   <div className='rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700'>{instance.failureReason}</div>
                 )}
-                <div className='flex flex-wrap gap-2'>
-                  {instance.status === 'failed' && (
-                    <Button size='sm' onClick={() => { if (workflowId !== undefined) void retryInstance(workflowId, instance.instanceId) }} disabled={operation !== undefined}>
-                      {operation === 'retry' ? 'Retrying...' : 'Retry failed step'}
-                    </Button>
-                  )}
-                  {(instance.status === 'pending' || instance.status === 'running') && (
-                    <Button variant='destructive' size='sm' onClick={() => { if (workflowId !== undefined) void cancelInstance(workflowId, instance.instanceId) }} disabled={operation !== undefined}>
-                      {operation === 'cancel' ? 'Cancelling...' : 'Cancel execution'}
-                    </Button>
-                  )}
-                </div>
+                {canManage && (instance.status === 'failed' || instance.status === 'pending' || instance.status === 'running') && (
+                  <div className='flex flex-wrap gap-2'>
+                    {instance.status === 'failed' && (
+                      <Button size='sm' onClick={() => { if (workflowId !== undefined) void retryInstance(workflowId, instance.instanceId) }} disabled={operation !== undefined}>
+                        {operation === 'retry' ? 'Retrying...' : 'Retry failed step'}
+                      </Button>
+                    )}
+                    {(instance.status === 'pending' || instance.status === 'running') && (
+                      <Button variant='destructive' size='sm' onClick={() => { if (workflowId !== undefined) void cancelInstance(workflowId, instance.instanceId) }} disabled={operation !== undefined}>
+                        {operation === 'cancel' ? 'Cancelling...' : 'Cancel execution'}
+                      </Button>
+                    )}
+                  </div>
+                )}
                 <Separator />
                 <div className='grid gap-2 text-xs text-muted-foreground sm:grid-cols-2 lg:grid-cols-4'>
                   <div><span className='font-medium text-foreground'>Created:</span> {formatTime(instance.createdAt)}</div>

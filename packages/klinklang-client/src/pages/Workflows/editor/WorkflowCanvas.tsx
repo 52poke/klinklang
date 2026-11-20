@@ -12,6 +12,7 @@ import {
   useNodesState,
   useReactFlow
 } from '@xyflow/react'
+import '@xyflow/react/dist/style.css'
 import ELK from 'elkjs/lib/elk.bundled.js'
 import { LayoutGrid, Map } from 'lucide-react'
 import React, { useEffect, useMemo, useState } from 'react'
@@ -201,7 +202,7 @@ export const WorkflowCanvas: React.FC<WorkflowCanvasProps> = ({
           {readOnly ? 'Select a state to inspect it' : 'Drag to move · Connect the dots to link states'}
         </Panel>
         {showMap && <MiniMap pannable zoomable className='!h-24 !w-36' />}
-        <Controls aria-label='' showInteractive={false} />
+        <Controls aria-label='Canvas controls' showInteractive={false} />
       </ReactFlow>
     </div>
   )

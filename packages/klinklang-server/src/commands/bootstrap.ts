@@ -74,14 +74,14 @@ export default async function bootstrap ({ config, prisma }: { config: Config; p
     }
 
     const content = await readFile(filename, { encoding: 'utf-8' })
-    const workflows: unknown[] = []
-    loadAll(content, workflow => {
-      workflows.push(workflow)
-    })
+    const workflows = loadAll(content)
     await Promise.all(workflows.map(async input => {
       await setupWorkflow(prisma, workflowConfigSchema.parse(input))
     }))
   } catch (e) {
+    if (e instanceof Error && 'code' in e && e.code === 'ENOENT') {
+      return
+    }
     process.stderr.write(`${e instanceof Error ? e.message : String(e)}\n`)
   }
 }

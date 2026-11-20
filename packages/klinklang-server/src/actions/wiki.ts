@@ -64,18 +64,18 @@ export interface GetHTMLAction {
 }
 
 export abstract class WikiWorker<T extends ActionContract> extends ActionWorker<T> {
-  readonly #wikiClient?: MediaWikiClient
+  #wikiClient?: MediaWikiClient
   protected async getWikiClient (): Promise<MediaWikiClient> {
-    const { wikiService } = diContainer.cradle
-
     if (this.#wikiClient !== undefined) {
       return this.#wikiClient
     }
+    const { wikiService } = diContainer.cradle
     const workflow = await this.getWorkflow()
-    if (workflow?.user === undefined || workflow.user === null) {
-      return wikiService.defaultClient
-    }
-    return wikiService.getWikiClientOfUser(workflow.user)
+    const client = workflow?.user === undefined || workflow.user === null
+      ? wikiService.defaultClient
+      : wikiService.getWikiClientOfUser(workflow.user)
+    this.#wikiClient = client
+    return client
   }
 }
 
@@ -94,12 +94,16 @@ export class GetHTMLWorker extends WikiWorker<GetHTMLAction> {
       hantPromise,
       hansPromise
     ])
+    const variants: { 'zh-hans'?: string; 'zh-hant'?: string } = {}
+    if (pageHans !== undefined) {
+      variants['zh-hans'] = pageHans.parse.text
+    }
+    if (pageHant !== undefined) {
+      variants['zh-hant'] = pageHant.parse.text
+    }
     return {
       text: pageDefault.parse.text,
-      variants: {
-        'zh-hans': pageHans?.parse.text,
-        'zh-hant': pageHant?.parse.text
-      }
+      ...(Object.keys(variants).length > 0 ? { variants } : {})
     }
   }
 }
@@ -121,16 +125,9 @@ export class GetTextWorker extends WikiWorker<GetTextAction> {
   public async process (): Promise<GetTextActionOutput> {
     const client = await this.getWikiClient()
     const response = await client.queryRevision([this.input.title])
-    let text = ''
-    if (
-      response.query.pages.length > 0 && response.query.pages[0].revisions.length > 0
-      // oxlint-disable-next-line typescript/no-unnecessary-condition -- slots is record
-      && response.query.pages[0].revisions[0].slots.main !== undefined
-    ) {
-      text = response.query.pages[0].revisions[0].slots.main.content
-    }
+    const mainSlot = response.query.pages.at(0)?.revisions?.at(0)?.slots.main
     return {
-      text
+      text: mainSlot?.content ?? ''
     }
   }
 }

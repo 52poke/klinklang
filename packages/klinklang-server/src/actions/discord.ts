@@ -2,7 +2,7 @@ import { diContainer } from '@fastify/awilix'
 import { TextChannel } from 'discord.js'
 import type { APIEmbed, MessageCreateOptions, MessagePayload } from 'discord.js'
 import { z } from 'zod'
-import { WikiWorker } from './wiki.ts'
+import { ActionWorker } from './base.ts'
 
 export const discordMessageInputSchema = z.object({
   channel: z.string().min(1),
@@ -30,7 +30,7 @@ export interface DiscordMessageAction {
   output: DiscordMessageActionOutput
 }
 
-export class DiscordMessageWorker extends WikiWorker<DiscordMessageAction> {
+export class DiscordMessageWorker extends ActionWorker<DiscordMessageAction> {
   public async process (): Promise<DiscordMessageActionOutput> {
     const channel = await diContainer.cradle.discordClient.channels.fetch(this.input.channel)
     if (channel instanceof TextChannel) {

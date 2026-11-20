@@ -9,6 +9,40 @@ A collection of utilities and automation tools for [52Poké Wiki](https://wiki.5
 *   **Terminology Management**: A database for translating and managing Pokémon terminologies across multiple languages.
 *   **Integrations**: Connects the Wiki with Discord and the Fediverse for notifications and community updates.
 
+## Terminology search API
+
+Your translation agent can call `POST /api/terminology/search` without signing in. Send names or phrases from the source text and use the returned categories to choose the right meaning in context.
+
+```sh
+curl http://localhost:3000/api/terminology/search \
+  -H 'Content-Type: application/json' \
+  -d '{"sourceLng":"en","targetLng":"zh-hans","keywords":["Pika","unknown"],"categories":["pokemon"]}'
+```
+
+If Pikachu is the only match, the agent receives this response.
+
+```json
+{
+  "results": [
+    {
+      "keyword": "Pika",
+      "total": 1,
+      "matches": [
+        { "source": "Pikachu", "target": "皮卡丘", "category": "pokemon" }
+      ]
+    },
+    { "keyword": "unknown", "total": 0, "matches": [] }
+  ]
+}
+```
+
+*   `sourceLng` and `targetLng` accept `en`, `ja`, `zh-hans`, and `zh-hant`.
+*   `keywords` accepts 1–50 nonblank strings of up to 200 characters each. Each string is a separate search, so keep multiword names together.
+*   Omit `categories` to search all categories, or pass 1–50 category names such as `["move", "ability"]`.
+*   `limit` sets the maximum matches per keyword from 1 to 50 and defaults to 10. `total` counts matches before this limit.
+
+Results follow keyword order. Search ignores case and normalizes Unicode with NFKC. Exact source names rank first, followed by prefixes and then other substring matches. Only entries with a translation in the requested language appear.
+
 ## Architecture
 
 This project is a monorepo managed by `pnpm`, featuring:

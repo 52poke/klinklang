@@ -40,8 +40,15 @@ export const ChoiceBlock: React.FC<ChoiceBlockProps> = ({ name, state, branches 
           </CardHeader>
           <CardContent className='space-y-3'>
             {branch.path.map((branchItem, branchPathIndex) => {
-              if (branchItem.kind !== 'state') {
-                return null
+              if (branchItem.kind === 'choice') {
+                return (
+                  <ChoiceBlock
+                    key={`${branchItem.name}-${branchPathIndex}`}
+                    name={branchItem.name}
+                    state={branchItem.state}
+                    branches={branchItem.branches}
+                  />
+                )
               }
               const isEnd = branchPathIndex === branch.path.length - 1
               return (

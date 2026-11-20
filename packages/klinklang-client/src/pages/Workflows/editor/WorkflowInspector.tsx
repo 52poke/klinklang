@@ -45,8 +45,12 @@ interface WorkflowInspectorProps {
 
 const optionalPathKeys = ['InputPath', 'ResultPath', 'OutputPath'] as const
 
-const updateOptionalPath = <T extends TaskState | PassState>(state: T, key: typeof optionalPathKeys[number], value: string): T => (
-  { ...state, [key]: value.length > 0 ? value : undefined }
+const updateOptionalPath = <T extends TaskState | PassState>(
+  state: T,
+  key: typeof optionalPathKeys[number],
+  value: string | null
+): T => (
+  { ...state, [key]: value === null ? null : value.length > 0 ? value : undefined }
 )
 
 interface TransitionEditorProps {
@@ -79,6 +83,9 @@ const TransitionEditor: React.FC<TransitionEditorProps> = ({ state, stateName, d
     >
       <option value='' disabled>Select a state</option>
       <option value='__end__'>End workflow</option>
+      {state.End !== true && state.Next !== undefined && !Object.hasOwn(definition.States, state.Next) && (
+        <option value={state.Next}>{state.Next} (missing)</option>
+      )}
       {Object.keys(definition.States).map(name => (
         <option value={name} key={name}>{name === stateName ? `${name} (self)` : name}</option>
       ))}
@@ -211,19 +218,35 @@ export const WorkflowInspector: React.FC<WorkflowInspectorProps> = ({
         <>
           <details className='space-y-3 rounded-md border p-3'>
             <summary className='cursor-pointer text-xs font-medium'>Input and output paths</summary>
-            {optionalPathKeys.map(key => (
-              <div className='space-y-1' key={key}>
-                <Label htmlFor={`state-${key}`}>{key}</Label>
-                <Input
-                  id={`state-${key}`}
-                  className='font-mono text-xs'
-                  placeholder={key === 'ResultPath' ? '$.payload' : '$'}
-                  value={state[key] ?? ''}
-                  disabled={readOnly}
-                  onChange={(event) => { commitState(updateOptionalPath(state, key, event.target.value)) }}
-                />
-              </div>
-            ))}
+            {optionalPathKeys.map(key => {
+              const isNull = state[key] === null
+              return (
+                <div className='space-y-1' key={key}>
+                  <div className='flex items-center justify-between gap-2'>
+                    <Label htmlFor={`state-${key}`}>{key}</Label>
+                    <Button
+                      type='button'
+                      size='sm'
+                      variant={isNull ? 'secondary' : 'ghost'}
+                      className='h-6 px-2 font-mono text-[11px]'
+                      aria-pressed={isNull}
+                      disabled={readOnly}
+                      onClick={() => { commitState(updateOptionalPath(state, key, isNull ? '' : null)) }}
+                    >
+                      null
+                    </Button>
+                  </div>
+                  <Input
+                    id={`state-${key}`}
+                    className='font-mono text-xs'
+                    placeholder={isNull ? 'null' : key === 'ResultPath' ? '$.payload' : '$'}
+                    value={state[key] ?? ''}
+                    disabled={readOnly || isNull}
+                    onChange={(event) => { commitState(updateOptionalPath(state, key, event.target.value)) }}
+                  />
+                </div>
+              )
+            })}
           </details>
           <TransitionEditor
             state={state}
@@ -274,7 +297,7 @@ export const WorkflowInspector: React.FC<WorkflowInspectorProps> = ({
             type='button'
             size='sm'
             variant='outline'
-            disabled={readOnly}
+            disabled={readOnly || hasInvalidFields}
             onClick={() => { onChange({ ...definition, StartAt: stateName }) }}
           >
             Set as start

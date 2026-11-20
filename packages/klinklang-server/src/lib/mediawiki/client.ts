@@ -15,7 +15,7 @@ interface RequestOptions {
   form?: object
 }
 
-const mediaWikiError = createError('MEDIAWIKI_ERROR', 'MediaWiki Error')
+const mediaWikiError = createError('MEDIAWIKI_ERROR', 'MediaWiki Error (%s): %s')
 
 class MediaWikiClient {
   readonly #apiRoot: string
@@ -40,11 +40,22 @@ class MediaWikiClient {
     }
 
     let body: BodyInit | undefined = undefined
+    let serializedForm: Record<string, string> | undefined = undefined
 
     if (form !== undefined) {
       const formData = new URLSearchParams()
+      serializedForm = {}
       for (const [key, value] of Object.entries(form)) {
-        formData.set(key, value as string)
+        if (value === undefined || value === false) {
+          continue
+        }
+        const serialized = value === true
+          ? '1'
+          : value instanceof Date
+            ? value.toISOString()
+            : String(value)
+        formData.set(key, serialized)
+        serializedForm[key] = serialized
       }
       body = formData.toString()
     }
@@ -53,7 +64,7 @@ class MediaWikiClient {
     if (this.#oauth !== undefined) {
       headers = this.#oauth.toHeader(this.#oauth.authorize({
         url: url.toString(),
-        data: form,
+        data: serializedForm,
         method
       }, this.#token)) as unknown as Record<string, string>
     }

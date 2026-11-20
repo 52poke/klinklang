@@ -5,9 +5,40 @@ import {
   type StateMachineDefinition
 } from '@mudkipme/klinklang-domain'
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
-import React from 'react'
+import React, { useState } from 'react'
 import { Button } from '../../../components/ui/button'
 import { Input } from '../../../components/ui/input'
+
+interface NumericRuleInputProps {
+  ariaLabel: string
+  value: number
+  disabled: boolean
+  onChange: (value: number) => void
+}
+
+const NumericRuleInput: React.FC<NumericRuleInputProps> = ({ ariaLabel, value, disabled, onChange }) => {
+  const [draft, setDraft] = useState<string | null>(null)
+
+  return (
+    <Input
+      aria-label={ariaLabel}
+      type='text'
+      inputMode='decimal'
+      value={draft ?? String(value)}
+      disabled={disabled}
+      onChange={(event) => {
+        const next = event.target.value
+        setDraft(next)
+        if (next.trim() === '') return
+        const parsed = Number(next)
+        if (Number.isFinite(parsed)) onChange(parsed)
+      }}
+      onBlur={() => {
+        setDraft(null)
+      }}
+    />
+  )
+}
 
 const operators = [
   ['StringEquals', 'Text equals', 'text'],
@@ -157,21 +188,28 @@ export const ChoiceEditor: React.FC<ChoiceEditorProps> = ({ state, definition, o
                         <option value='false'>False</option>
                       </select>
                     )
-                    : (
-                      <Input
-                        aria-label={`Rule ${index + 1} comparison value`}
-                        type={operator[2] === 'number' ? 'number' : 'text'}
-                        step='any'
-                        value={String(value)}
-                        disabled={disabled}
-                        onChange={(event) => {
-                          setCondition(
-                            operator[0],
-                            operator[2] === 'number' ? Number(event.target.value) : event.target.value
-                          )
-                        }}
-                      />
-                    )}
+                    : operator[2] === 'number'
+                      ? (
+                        <NumericRuleInput
+                          ariaLabel={`Rule ${index + 1} comparison value`}
+                          value={typeof value === 'number' ? value : 0}
+                          disabled={disabled}
+                          onChange={(nextValue) => {
+                            setCondition(operator[0], nextValue)
+                          }}
+                        />
+                        )
+                      : (
+                        <Input
+                          aria-label={`Rule ${index + 1} comparison value`}
+                          type='text'
+                          value={typeof value === 'string' ? value : ''}
+                          disabled={disabled}
+                          onChange={(event) => {
+                            setCondition(operator[0], event.target.value)
+                          }}
+                        />
+                        )}
                 </>
               )
               : (

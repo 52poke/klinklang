@@ -1,12 +1,17 @@
 FROM node:lts
 
-RUN mkdir -p /app
 WORKDIR /app
 
-RUN npm i pnpm -g
+RUN npm i -g pnpm@11
 
-COPY . /app
-RUN pnpm install
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY packages/klinklang-domain/package.json packages/klinklang-domain/
+COPY packages/klinklang-prisma/package.json packages/klinklang-prisma/
+COPY packages/klinklang-server/package.json packages/klinklang-server/
+COPY packages/klinklang-client/package.json packages/klinklang-client/
+RUN pnpm install --frozen-lockfile
+
+COPY . .
 
 ENV NODE_ENV=production
 RUN pnpm build

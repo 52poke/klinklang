@@ -1,6 +1,5 @@
 import { PrismaClient } from '@mudkipme/klinklang-prisma'
 import { PrismaPg } from '@prisma/adapter-pg'
-import { Pool } from 'pg'
 import type { Config } from './config.ts'
 
 export type { PrismaClient }
@@ -25,8 +24,7 @@ export const getDatabaseUrl = (
 
 export const getClient = ({ config }: { config: Config }): PrismaClient => {
   const databaseUrl = getDatabaseUrl(config)
-  const pool = new Pool({ connectionString: databaseUrl })
   return new PrismaClient({
-    adapter: new PrismaPg(pool)
+    adapter: new PrismaPg({ connectionString: databaseUrl })
   })
 }

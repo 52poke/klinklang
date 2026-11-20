@@ -40,9 +40,13 @@ export interface NatsConfig {
   consumer: string
 }
 
+export function isValidEventTopic (topic: string): boolean {
+  return topic !== '' && !/[\s*>]/v.test(topic) && !topic.includes('/') && !topic.split('.').includes('')
+}
+
 export function eventSubject (prefix: string, topic: string): string {
   const subject = `${prefix}.${topic}`
-  if (topic === '' || /[\s*>]/v.test(subject) || subject.includes('/') || subject.split('.').includes('')) {
+  if (!isValidEventTopic(topic) || /[\s*>]/v.test(subject) || subject.includes('/') || subject.split('.').includes('')) {
     throw new Error(`Invalid event topic: ${topic}`)
   }
   return subject
@@ -212,7 +216,7 @@ export default class Subscriber {
         }
         if (trigger.throttle !== undefined && trigger.throttleKeyPath !== undefined) {
           const value: unknown = JSONPath({ json: event, path: trigger.throttleKeyPath })
-          const valueStr = (value === undefined || value === null)
+          const valueStr = (value === undefined || value === null || (Array.isArray(value) && value.length === 0))
             ? ''
             : (typeof value === 'string' ? value : JSON.stringify(value))
           if (valueStr !== '') {

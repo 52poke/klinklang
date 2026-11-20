@@ -1,5 +1,4 @@
 import { diContainer } from '@fastify/awilix'
-import type { PrismaPromise } from '@mudkipme/klinklang-prisma'
 import { load } from 'cheerio'
 import { z } from 'zod'
 import { ActionWorker } from './base.ts'
@@ -52,7 +51,11 @@ export class ParseTerminologyWorker extends ActionWorker<ParseTerminologyListAct
     // load non-zh terminologies
     const $ = load(this.input.text)
     const { variants } = this.input
-    const hasVariants = variants !== undefined && Object.keys(variants).length > 0
+    const variantEntries = variants === undefined
+      ? []
+      : (['zh-hant', 'zh-hans'] as const)
+          .filter((variant): variant is 'zh-hant' | 'zh-hans' => variants[variant] !== undefined)
+    const hasVariants = variantEntries.length > 0
 
     $(this.input.entrySelector).each((index, line) => {
       const textId = this.input.idSelector === undefined
@@ -80,9 +83,13 @@ export class ParseTerminologyWorker extends ActionWorker<ParseTerminologyListAct
     })
 
     // load zh terminologies
-    if (hasVariants) {
-      for (const variant of ['zh-hant', 'zh-hans']) {
-        const $ = load(variants[variant as 'zh-hant' | 'zh-hans'] ?? this.input.text)
+    if (variants !== undefined && hasVariants) {
+      for (const variant of variantEntries) {
+        const html = variants[variant]
+        if (html === undefined) {
+          continue
+        }
+        const $ = load(html)
 
         $(this.input.entrySelector).each((index, line) => {
           const textId = this.input.idSelector === undefined
@@ -118,23 +125,19 @@ export interface UpdateTerminologyAction {
 export class UpdateTerminologyWorker extends ActionWorker<UpdateTerminologyAction> {
   public async process (): Promise<null> {
     const { prisma, notification } = diContainer.cradle
-    const transactions: Array<PrismaPromise<unknown>> = []
+    const records = this.input.list.flatMap(({ id, texts }) =>
+      Object.entries(texts).map(([lang, text]) => ({
+        textId: id,
+        lang,
+        category: this.input.category,
+        text
+      }))
+    )
 
-    transactions.push(prisma.terminology.deleteMany({ where: { category: this.input.category } }))
-    for (const { id, texts } of this.input.list) {
-      for (const lang of Object.keys(texts)) {
-        transactions.push(prisma.terminology.create({
-          data: {
-            textId: id,
-            lang,
-            category: this.input.category,
-            text: texts[lang]
-          }
-        }))
-      }
-    }
-
-    await prisma.$transaction(transactions)
+    await prisma.$transaction([
+      prisma.terminology.deleteMany({ where: { category: this.input.category } }),
+      ...(records.length > 0 ? [prisma.terminology.createMany({ data: records })] : [])
+    ])
     await notification.sendMessage({ type: 'TERMINOLOGY_UPDATE' })
     return null
   }

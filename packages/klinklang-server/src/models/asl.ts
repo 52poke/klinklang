@@ -38,6 +38,12 @@ function getJsonPathValue (context: Record<string, unknown>, path: string): unkn
   return JSONPath<unknown[]>({ json: context, path })[0]
 }
 
+const forbiddenResultPathSegments = new Set(['__proto__', 'constructor', 'prototype'])
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> => (
+  value !== null && typeof value === 'object' && !Array.isArray(value)
+)
+
 function applyInputPath (context: Record<string, unknown>, inputPath?: string | null): Record<string, unknown> {
   if (inputPath === null) {
     return {}
@@ -46,8 +52,8 @@ function applyInputPath (context: Record<string, unknown>, inputPath?: string | 
     return context
   }
   const selected = getJsonPathValue(context, inputPath)
-  if (selected !== null && typeof selected === 'object') {
-    return selected as Record<string, unknown>
+  if (isPlainObject(selected)) {
+    return selected
   }
   return { value: selected }
 }
@@ -85,7 +91,7 @@ function applyResultPath (
     return context
   }
   if (resultPath === undefined || resultPath === '$') {
-    return (result !== null && typeof result === 'object') ? (result as Record<string, unknown>) : { payload: result }
+    return isPlainObject(result) ? result : { payload: result }
   }
 
   if (!resultPath.startsWith('$.')) {
@@ -93,11 +99,14 @@ function applyResultPath (
   }
 
   const pathSegments = resultPath.slice(2).split('.')
+  if (pathSegments.some(segment => forbiddenResultPathSegments.has(segment))) {
+    throw new Error('UNSUPPORTED_RESULT_PATH')
+  }
   let current: Record<string, unknown> = context
   for (let index = 0; index < pathSegments.length - 1; index += 1) {
     const segment = pathSegments[index]
     const existing = current[segment]
-    if (existing === undefined || existing === null || typeof existing !== 'object') {
+    if (!isPlainObject(existing)) {
       current[segment] = {}
     }
     current = current[segment] as Record<string, unknown>
@@ -114,8 +123,8 @@ function applyOutputPath (context: Record<string, unknown>, outputPath?: string 
     return context
   }
   const selected = getJsonPathValue(context, outputPath)
-  if (selected !== null && typeof selected === 'object') {
-    return selected as Record<string, unknown>
+  if (isPlainObject(selected)) {
+    return selected
   }
   return { value: selected }
 }

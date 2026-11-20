@@ -22,7 +22,7 @@ const categories: ReadonlyArray<{ value: string; text: string }> = [
   { value: 'item', text: 'Item' },
   { value: 'location', text: 'Location' },
   { value: 'nature', text: 'Nature' },
-  { value: 'trainer-type', text: 'Trainer Type' },
+  { value: 'trainer-class', text: 'Trainer Class' },
   { value: 'warrior', text: 'Warrior' },
   { value: 'character', text: 'Character' }
 ]
@@ -53,6 +53,7 @@ export const TermReplacer: React.FC = () => {
   const replace = useCallback(() => {
     const load = async (): Promise<void> => {
       if (loading) return
+      if (selectedCategories.size === 0) { setError('Select at least one category.'); return }
       if (source.trim() === '') { setError('Enter the text you want to replace.'); return }
       setLoading(true)
       setError(null)

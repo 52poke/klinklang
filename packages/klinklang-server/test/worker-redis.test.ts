@@ -27,6 +27,7 @@ const regexpWorkflow: Workflow = {
   isPrivate: false,
   enabled: true,
   triggers: [{ type: 'TRIGGER_MANUAL' }],
+  currentRevision: 1,
   definition: {
     StartAt: 'Match',
     States: {

@@ -19,7 +19,6 @@ import { fediRoutes } from './routes/fedi.ts'
 import actionRoutes from './routes/actions.ts'
 import oauth from './routes/oauth.ts'
 import terminologyRoutes from './routes/terminology.ts'
-import translateRoutes from './routes/translate.ts'
 import userRoutes from './routes/user.ts'
 import workflowRoutes from './routes/workflow.ts'
 import workflowVersionRoutes from './routes/workflow-version.ts'
@@ -57,6 +56,7 @@ const launch = async (): Promise<void> => {
     await subscriber.disconnect()
     await worker.close()
     await diContainer.cradle.queue.close()
+    await diContainer.dispose()
     await diContainer.cradle.subscriberRedis.quit()
     await redis.quit()
     await prisma.$disconnect()
@@ -80,7 +80,7 @@ const launch = async (): Promise<void> => {
       maxAge: sessionMaxAgeMs
     },
     rolling: true,
-    store: new RedisSessionStore(redis, `${config.get('app').prefix}sess:`)
+    store: new RedisSessionStore(redis, 'sess:')
   })
 
   await server.register(fastifyAwilixPlugin)
@@ -92,7 +92,6 @@ const launch = async (): Promise<void> => {
   await server.register(workflowRoutes)
   await server.register(workflowVersionRoutes)
   await server.register(terminologyRoutes)
-  await server.register(translateRoutes)
   await server.register(fediRoutes)
 
   await server.register(fastifyStatic, {
@@ -100,6 +99,10 @@ const launch = async (): Promise<void> => {
   })
 
   server.setNotFoundHandler(async (request, reply) => {
+    if (request.url.startsWith('/api/') || request.url.startsWith('/oauth/') || request.url.startsWith('/fedi/')) {
+      await reply.code(404).send({ error: 'NOT_FOUND' })
+      return
+    }
     await reply.sendFile('index.html')
   })
 

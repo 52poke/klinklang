@@ -23,17 +23,19 @@ export const ParametersTable: React.FC<ParametersTableProps> = ({ rows, keyColum
       )
       : (
         <div className='grid text-xs' style={{ gridTemplateColumns: `${keyColumnWidth}px minmax(0, 1fr)` }}>
-          {rows.map((row, rowIndex) => (
-            <React.Fragment key={row.key}>
-              <div className='border-b bg-muted/40 px-3 py-2 font-medium text-foreground'>
-                {row.key}
-              </div>
-              <div className='border-b px-3 py-2 text-muted-foreground'>
-                <span className='break-all'>{row.value}</span>
-              </div>
-              {rowIndex === rows.length - 1 && <div className='hidden' />}
-            </React.Fragment>
-          ))}
+          {rows.map((row, rowIndex) => {
+            const borderClass = rowIndex === rows.length - 1 ? '' : 'border-b'
+            return (
+              <React.Fragment key={row.key}>
+                <div className={`${borderClass} bg-muted/40 px-3 py-2 font-medium text-foreground`}>
+                  {row.key}
+                </div>
+                <div className={`${borderClass} px-3 py-2 text-muted-foreground`}>
+                  <span className='break-all'>{row.value}</span>
+                </div>
+              </React.Fragment>
+            )
+          })}
         </div>
       )}
   </div>

@@ -180,8 +180,10 @@ export type ActionType = keyof typeof actionRegistry
 // Object.keys cannot preserve literal keys; the registry remains the runtime source.
 export const SUPPORTED_ACTION_TYPES = Object.freeze(Object.keys(actionRegistry) as ActionType[])
 
+let cachedActionCatalog: ActionCatalogEntry[] | undefined = undefined
+
 export function getActionCatalog (): ActionCatalogEntry[] {
-  return Object.entries(actionRegistry).map(([type, registration]) => ({
+  cachedActionCatalog ??= Object.entries(actionRegistry).map(([type, registration]) => ({
     type,
     display: registration.display,
     inputSchema: actionJsonSchema.parse(z.toJSONSchema(registration.inputSchema, { io: 'input' })),
@@ -191,6 +193,7 @@ export function getActionCatalog (): ActionCatalogEntry[] {
     sideEffect: registration.sideEffect,
     idempotency: registration.idempotency
   }))
+  return cachedActionCatalog
 }
 
 export function isActionType (value: string): value is ActionType {

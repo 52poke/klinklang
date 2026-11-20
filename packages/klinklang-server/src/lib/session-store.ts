@@ -55,6 +55,10 @@ export class RedisSessionStore implements SessionStore {
 
   set (sessionId: string, session: Session, callback: Callback): void {
     const ttl = toSeconds(session.cookie)
+    if (ttl !== undefined && ttl <= 0) {
+      this.destroy(sessionId, callback)
+      return
+    }
     const payload = JSON.stringify(session)
     const setPromise = ttl === undefined
       ? this.#redis.set(this.#key(sessionId), payload)
@@ -83,6 +87,10 @@ export class RedisSessionStore implements SessionStore {
     const ttl = toSeconds(session.cookie)
     if (ttl === undefined) {
       callback(null)
+      return
+    }
+    if (ttl <= 0) {
+      this.destroy(sessionId, callback)
       return
     }
     void this.#redis

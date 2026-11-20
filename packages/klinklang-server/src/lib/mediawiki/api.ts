@@ -14,10 +14,11 @@ export interface QueryRevisionResponse {
       to: string
     }
     pages: Array<{
-      pageid: number
+      pageid?: number
+      missing?: boolean
       ns: number
       title: string
-      revisions: Array<{
+      revisions?: Array<{
         slots: Record<string, {
           contentmodel: string
           contentformat: string

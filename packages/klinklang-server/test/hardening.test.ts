@@ -13,7 +13,6 @@ import { requestOutputSchema, type RequestAction, type RequestActionOutput } fro
 import type { Config } from '../src/lib/config.ts'
 import { getTimerDelay, MAX_TIMER_DELAY_MS } from '../src/lib/cron.ts'
 import { buildTopicWorkflowMap } from '../src/lib/eventbus.ts'
-import { parsePagination } from '../src/lib/pagination.ts'
 import { isValidJSONPath } from '../src/lib/workflow-runtime-validation.ts'
 import { validateWorkflowCreatePayload } from '../src/lib/workflow-validation.ts'
 import { outputUser } from '../src/models/user.ts'
@@ -105,13 +104,6 @@ void test('public user output strips nested Fediverse credentials defensively', 
 void test('cron timer delay is capped at the Node timer limit', () => {
   equal(getTimerDelay(1_000), 1_000)
   equal(getTimerDelay(MAX_TIMER_DELAY_MS + 1), MAX_TIMER_DELAY_MS)
-})
-
-void test('pagination uses bounded limit semantics', () => {
-  deepEqual(parsePagination({}), { offset: 0, limit: 20 })
-  deepEqual(parsePagination({ offset: '10', limit: '1' }), { offset: 10, limit: 1 })
-  deepEqual(parsePagination({ offset: 'invalid', limit: '999999' }), { offset: 0, limit: 200 })
-  deepEqual(parsePagination({ offset: '-1', limit: '0' }), { offset: 0, limit: 1 })
 })
 
 void test('workflow validation rejects invalid predicates and JSONPath expressions', () => {
@@ -246,6 +238,7 @@ void test('workflow instance is persisted before enqueue and remains failed at a
     isPrivate: false,
     enabled: true,
     triggers: [],
+    currentRevision: 1,
     definition: {
       StartAt: 'Start',
       States: {

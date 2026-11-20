@@ -1,7 +1,7 @@
 import {
   stateMachineDefinitionSchema,
+  workflowBadRequestResponseSchema,
   workflowMutationResponseSchema,
-  workflowValidationErrorResponseSchema,
   type StateMachineDefinition,
   type WorkflowCreateRequest,
   type WorkflowMetadata,
@@ -175,13 +175,21 @@ export const WorkflowEditPanel: React.FC<WorkflowEditPanelProps> = ({
         setSaveError(mode === 'create' ? 'You do not have permission to create workflows.' : 'You do not have permission to update this workflow.')
         return
       }
+      if (response.status === 409) {
+        setSaveError('This workflow changed after you opened it. Reload and try again.')
+        return
+      }
       if (!response.ok) {
-        const errorData = workflowValidationErrorResponseSchema.safeParse(await readJson(response).catch(() => null))
+        const errorData = workflowBadRequestResponseSchema.safeParse(await readJson(response).catch(() => null))
         if (errorData.success) {
           setSaveError(errorData.data.issues.join('\n'))
           return
         }
-        setSaveError(`Failed to update workflow (HTTP ${response.status}).`)
+        setSaveError(
+          mode === 'create'
+            ? `Failed to create workflow (HTTP ${response.status}).`
+            : `Failed to update workflow (HTTP ${response.status}).`
+        )
         return
       }
       const data = workflowMutationResponseSchema.parse(await readJson(response))

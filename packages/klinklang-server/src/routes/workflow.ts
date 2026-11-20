@@ -97,9 +97,7 @@ const workflowRoutes: FastifyPluginCallbackZod = (fastify) => {
     handler: async (request) => {
       const workflow = await prisma.workflow.findUnique({ where: { id: request.params.workflowId } })
       if (workflow === null) throw workflowNotFoundError()
-      const isOwner = request.user?.id !== undefined && workflow.userId === request.user.id
-      const isSysop = (request.user?.groups ?? []).includes('sysop')
-      if (!isOwner && (workflow.isPrivate || !isSysop)) throw forbiddenError()
+      if (!canManageWorkflow(workflow, request.user)) throw forbiddenError()
       const instance = await WorkflowInstance.getInstance(workflow.id, request.params.instanceId)
       if (instance === null) throw workflowInstanceNotFoundError()
       try {
@@ -125,9 +123,7 @@ const workflowRoutes: FastifyPluginCallbackZod = (fastify) => {
     handler: async (request) => {
       const workflow = await prisma.workflow.findUnique({ where: { id: request.params.workflowId } })
       if (workflow === null) throw workflowNotFoundError()
-      const isOwner = request.user?.id !== undefined && workflow.userId === request.user.id
-      const isSysop = (request.user?.groups ?? []).includes('sysop')
-      if (!isOwner && (workflow.isPrivate || !isSysop)) throw forbiddenError()
+      if (!canManageWorkflow(workflow, request.user)) throw forbiddenError()
       const instance = await WorkflowInstance.getInstance(workflow.id, request.params.instanceId)
       if (instance === null) throw workflowInstanceNotFoundError()
       try {
@@ -281,8 +277,7 @@ const workflowRoutes: FastifyPluginCallbackZod = (fastify) => {
     },
     handler: async (request, reply) => {
       const workflow = await prisma.workflow.findUnique({
-        where: { id: request.params.workflowId },
-        include: { user: true }
+        where: { id: request.params.workflowId }
       })
       if (workflow === null) {
         throw workflowNotFoundError()

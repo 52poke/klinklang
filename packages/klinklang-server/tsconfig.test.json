@@ -2,6 +2,7 @@
   "extends": "./tsconfig.json",
   "include": ["./test", "./src/types/**/*.d.ts"],
   "compilerOptions": {
+    "rootDir": ".",
     "noEmit": true
   }
 }

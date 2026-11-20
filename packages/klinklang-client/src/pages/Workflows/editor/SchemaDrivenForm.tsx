@@ -83,8 +83,9 @@ interface RecordEditorProps {
 }
 
 const RecordEditor: React.FC<RecordEditorProps> = ({ value, onChange, disabled }) => {
-  const entries = Object.entries(toRecord(value))
-  const updateEntry = (index: number, key: string, entryValue: string): void => {
+  const record = toRecord(value)
+  const entries = Object.entries(record)
+  const updateEntry = (index: number, key: string, entryValue: unknown): void => {
     if (entries.some(([name], entryIndex) => entryIndex !== index && name === key)) return
     const nextEntries: Array<[string, unknown]> = entries.map(([previousKey, previousValue], entryIndex) => (
       entryIndex === index ? [key, entryValue] : [previousKey, previousValue]
@@ -94,19 +95,30 @@ const RecordEditor: React.FC<RecordEditorProps> = ({ value, onChange, disabled }
   return (
     <div className='space-y-2'>
       {entries.map(([key, entryValue], index) => (
-        <div className='grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2' key={index}>
+        <div className='grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-start gap-2' key={index}>
           <Input
             aria-label='Key'
             value={key}
             disabled={disabled}
-            onChange={(event) => { updateEntry(index, event.target.value, String(entryValue)) }}
+            onChange={(event) => { updateEntry(index, event.target.value, entryValue) }}
           />
-          <Input
-            aria-label='Value'
-            value={String(entryValue)}
-            disabled={disabled}
-            onChange={(event) => { updateEntry(index, key, event.target.value) }}
-          />
+          {typeof entryValue === 'string'
+            ? (
+              <Input
+                aria-label='Value'
+                value={entryValue}
+                disabled={disabled}
+                onChange={(event) => { updateEntry(index, key, event.target.value) }}
+              />
+              )
+            : (
+              <JsonValueEditor
+                label={`${key === '' ? 'Entry' : key} value`}
+                value={entryValue}
+                disabled={disabled}
+                onChange={(nextValue) => { updateEntry(index, key, nextValue) }}
+              />
+              )}
           <Button
             type='button'
             size='sm'
@@ -124,13 +136,13 @@ const RecordEditor: React.FC<RecordEditorProps> = ({ value, onChange, disabled }
         variant='outline'
         disabled={disabled}
         onClick={() => {
-          let key = 'header'
+          let key = 'entry'
           let suffix = 2
-          while (Object.hasOwn(toRecord(value), key)) {
-            key = `header-${suffix}`
+          while (Object.hasOwn(record, key)) {
+            key = `entry-${suffix}`
             suffix += 1
           }
-          onChange({ ...toRecord(value), [key]: '' })
+          onChange({ ...record, [key]: '' })
         }}
       >
         Add entry
@@ -296,7 +308,7 @@ const ObjectFields: React.FC<ObjectFieldsProps> = ({ schema, value, onChange, di
                     Add
                   </Button>
                 )}
-                {present && (
+                {(present || required.has(name)) && (
                   <>
                     <Button
                       type='button'

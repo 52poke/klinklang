@@ -2,24 +2,17 @@ packages:
   - packages/**
 
 allowBuilds:
-  '@google/genai': false
   '@parcel/watcher': true
   '@prisma/engines': true
   esbuild: true
   msgpackr-extract: true
   prisma: true
-  protobufjs: false
 
 onlyBuiltDependencies:
   - prisma
 
 minimumReleaseAgeExclude:
   - dompurify@3.4.12
-  - '@earendil-works/chord@1.4.0'
-  - '@earendil-works/pi-ai@1.4.0'
-  - '@earendil-works/pi-codemode@1.4.0'
-  - '@earendil-works/pi-durable@1.4.0'
-  - '@earendil-works/pi-telemetry@1.4.0'
 
 overrides:
   dompurify@<=3.4.11: ^3.4.12

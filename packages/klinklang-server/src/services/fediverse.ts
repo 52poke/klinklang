@@ -39,23 +39,6 @@ export class FediverseService {
 
     const fediInstance = await this.#prisma.fediInstance.findUnique({ where: { domain } })
     if (fediInstance !== null) {
-      // Some Mastodon-compatible apps (GoToSocial) don't support `/api/v1/apps/verify_creditionals`
-      //
-      // const oauthClient = createOAuthAPIClient({
-      //   url: `https://${domain}`
-      // })
-      // const token = await oauthClient.token.create({
-      //   clientId: fediInstance.clientID,
-      //   clientSecret: fediInstance.clientSecret,
-      //   redirectUri,
-      //   grantType: 'client_credentials'
-      // })
-
-      // const appClient = createRestAPIClient({
-      //   url: `https://${domain}`,
-      //   accessToken: token.accessToken
-      // })
-      // await appClient.v1.apps.verifyCredentials()
       return fediInstance
     }
 

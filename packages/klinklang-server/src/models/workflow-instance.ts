@@ -377,6 +377,9 @@ class WorkflowInstance {
       throw new Error('WORKFLOW_INSTANCE_NOT_RETRYABLE')
     }
     const definition = await this.getDefinition()
+    if (!Object.hasOwn(definition.States, this.currentStateName)) {
+      throw new Error('WORKFLOW_INSTANCE_NOT_RETRYABLE')
+    }
     const state = definition.States[this.currentStateName]
     if (state.Type !== 'Task') {
       throw new Error('WORKFLOW_INSTANCE_NOT_RETRYABLE')

@@ -337,18 +337,25 @@ void describe('workflow route authorization', () => {
   })
 
   void test('requires login for account revocation and scopes it to the authenticated user', async () => {
+    const accountId = '00000000-0000-4000-8000-000000000055'
     const unauthenticated = await app.inject({
       method: 'DELETE',
-      url: '/api/fedi-account/account-1'
+      url: `/api/fedi-account/${accountId}`
+    })
+    const invalidId = await app.inject({
+      method: 'DELETE',
+      url: '/api/fedi-account/not-a-uuid',
+      headers: { 'x-test-user': ownerId }
     })
     const authenticated = await app.inject({
       method: 'DELETE',
-      url: '/api/fedi-account/account-1',
+      url: `/api/fedi-account/${accountId}`,
       headers: { 'x-test-user': ownerId }
     })
 
     equal(unauthenticated.statusCode, 401)
+    equal(invalidId.statusCode, 400)
     equal(authenticated.statusCode, 200)
-    deepEqual(revokedAccount, { userId: ownerId, accountId: 'account-1' })
+    deepEqual(revokedAccount, { userId: ownerId, accountId })
   })
 })

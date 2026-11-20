@@ -11,9 +11,10 @@
     "url": "git+https://github.com/mudkipme/klinklang.git"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc",
     "start": "tsx watch src/index.ts",
     "serve": "NODE_ENV=production node dist/index.js",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "test": "node --import tsx --test test/*.test.ts",
     "test:redis": "node --import tsx --test test/worker-redis.e2e.test.ts",
     "test:jetstream": "node --import tsx --test test/eventbus-jetstream.e2e.test.ts"
@@ -22,13 +23,15 @@
     "url": "https://github.com/mudkipme/klinklang/issues"
   },
   "devDependencies": {
+    "@types/convict": "^6.1.6",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/lodash-es": "^4.17.12",
+    "@types/node": "^26.1.2",
     "@types/pg": "^8.20.3",
+    "@types/safe-regex": "^1.1.6",
     "tsx": "^4.23.5"
   },
   "dependencies": {
-    "@earendil-works/chord": "1.4.0",
-    "@earendil-works/pi-ai": "1.4.0",
-    "@earendil-works/pi-durable": "1.4.0",
     "@fastify/awilix": "^8.2.0",
     "@fastify/cookie": "^11.1.2",
     "@fastify/error": "^4.2.0",
@@ -41,11 +44,6 @@
     "@nats-io/transport-node": "^3.4.0",
     "@pnpm/find-workspace-dir": "^1000.1.5",
     "@prisma/adapter-pg": "^7.9.1",
-    "@types/convict": "^6.1.6",
-    "@types/jsonwebtoken": "^9.0.10",
-    "@types/lodash-es": "^4.17.12",
-    "@types/node": "^26.1.2",
-    "@types/safe-regex": "^1.1.6",
     "awilix": "^13.0.5",
     "bullmq": "^6.0.6",
     "cheerio": "^1.2.0",

@@ -47,36 +47,37 @@ export const WorkflowVersionPanel: React.FC<WorkflowVersionPanelProps> = ({
   const [revisions, setRevisions] = useState<WorkflowRevisionMetadata[]>([])
   const [fromRevision, setFromRevision] = useState<number>(workflow.currentRevision)
   const [toRevision, setToRevision] = useState<number>(workflow.currentRevision)
-  const [changes, setChanges] = useState<WorkflowDiffChange[]>([])
+  const [changes, setChanges] = useState<WorkflowDiffChange[] | null>(null)
   const [rollbackTarget, setRollbackTarget] = useState<number | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [mutating, setMutating] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const loadRevisions = useCallback(async () => {
-    await Promise.resolve()
-    setLoading(true)
-    setError(null)
-    try {
-      const response = await fetch(`/api/workflow/${workflow.id}/revisions`)
-      if (!response.ok) throw new Error(`Failed to load revisions (HTTP ${response.status}).`)
-      const data = workflowRevisionsResponseSchema.parse(await readJson(response))
-      setRevisions(data.revisions)
-      setToRevision(workflow.currentRevision)
-      setFromRevision(data.revisions.find(item => item.revision < workflow.currentRevision)?.revision
-        ?? workflow.currentRevision)
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Failed to load revisions.')
-    } finally {
-      setLoading(false)
-    }
-  }, [workflow.currentRevision, workflow.id])
-
   useEffect(() => {
-    // oxlint-disable-next-line react/react-compiler -- the async loader synchronizes this panel with the selected workflow
-    void loadRevisions()
-  }, [loadRevisions])
+    let cancelled = false
+    const load = async (): Promise<void> => {
+      setLoading(true)
+      setError(null)
+      setChanges(null)
+      try {
+        const response = await fetch(`/api/workflow/${workflow.id}/revisions`)
+        if (!response.ok) throw new Error(`Failed to load revisions (HTTP ${response.status}).`)
+        const data = workflowRevisionsResponseSchema.parse(await readJson(response))
+        if (cancelled) return
+        setRevisions(data.revisions)
+        setToRevision(workflow.currentRevision)
+        setFromRevision(data.revisions.find(item => item.revision < workflow.currentRevision)?.revision
+          ?? workflow.currentRevision)
+      } catch (cause) {
+        if (!cancelled) setError(cause instanceof Error ? cause.message : 'Failed to load revisions.')
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+    void load()
+    return () => { cancelled = true }
+  }, [workflow.currentRevision, workflow.id])
 
   const compare = useCallback(async () => {
     setLoading(true)
@@ -106,7 +107,7 @@ export const WorkflowVersionPanel: React.FC<WorkflowVersionPanelProps> = ({
       if (!response.ok) throw new Error(`Failed to roll back workflow (HTTP ${response.status}).`)
       workflowMutationResponseSchema.parse(await readJson(response))
       setRollbackTarget(null)
-      setChanges([])
+      setChanges(null)
       await onChanged()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Failed to roll back workflow.')
@@ -179,7 +180,7 @@ export const WorkflowVersionPanel: React.FC<WorkflowVersionPanelProps> = ({
           <label className='space-y-1 text-xs text-muted-foreground'>
             <span>From</span>
             <select
-              className='shad-input h-9 w-full rounded-md border border-input bg-background px-2 text-foreground'
+              className='h-9 w-full rounded-md border border-input bg-background px-2 text-foreground'
               value={fromRevision}
               onChange={(event) => { setFromRevision(Number(event.target.value)) }}
             >
@@ -190,7 +191,7 @@ export const WorkflowVersionPanel: React.FC<WorkflowVersionPanelProps> = ({
           <label className='space-y-1 text-xs text-muted-foreground'>
             <span>To</span>
             <select
-              className='shad-input h-9 w-full rounded-md border border-input bg-background px-2 text-foreground'
+              className='h-9 w-full rounded-md border border-input bg-background px-2 text-foreground'
               value={toRevision}
               onChange={(event) => { setToRevision(Number(event.target.value)) }}
             >
@@ -202,7 +203,7 @@ export const WorkflowVersionPanel: React.FC<WorkflowVersionPanelProps> = ({
           </Button>
         </div>
 
-        {changes.length > 0 && (
+        {changes !== null && changes.length > 0 && (
           <div className='max-h-72 space-y-2 overflow-auto rounded-md border p-3 text-xs'>
             {changes.map((change, index) => (
               <div key={`${change.path}:${index}`} className='grid gap-1 border-b pb-2 last:border-0'>
@@ -213,7 +214,10 @@ export const WorkflowVersionPanel: React.FC<WorkflowVersionPanelProps> = ({
             ))}
           </div>
         )}
-        {changes.length === 0 && !loading && (
+        {changes !== null && changes.length === 0 && !loading && (
+          <div className='text-xs text-muted-foreground'>No differences between these revisions.</div>
+        )}
+        {changes === null && !loading && (
           <div className='text-xs text-muted-foreground'>Select two revisions to inspect their differences.</div>
         )}
 

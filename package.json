@@ -9,7 +9,8 @@
     "format": "oxlint --type-aware --fix .",
     "prelint": "pnpm --filter @mudkipme/klinklang-domain build",
     "lint": "oxlint --type-aware --report-unused-disable-directives .",
-    "test": "pnpm run -r test",
+    "typecheck": "pnpm --filter @mudkipme/klinklang-domain build && pnpm run -r --if-present typecheck",
+    "test": "pnpm run typecheck && pnpm run -r test",
     "start": "pnpm run -r --parallel start",
     "serve": "pnpm --filter @mudkipme/klinklang-server run --stream serve",
     "build": "pnpm run -r build"

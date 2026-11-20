@@ -14,7 +14,6 @@
     "**/build/",
     "**/dist/",
     "node_modules/",
-    "tailwind.config.cjs",
     "packages/klinklang-client/src/components/ui/**"
   ],
   "overrides": [

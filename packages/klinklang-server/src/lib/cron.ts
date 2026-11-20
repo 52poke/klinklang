@@ -28,22 +28,30 @@ export const getTimerDelay = (delayMs: number): number => Math.min(delayMs, MAX_
 export class CronScheduler {
   readonly #timers = new Map<string, NodeJS.Timeout>()
   readonly #deps: CronSchedulerDeps
+  #stopped = false
 
   constructor (deps: CronSchedulerDeps) {
     this.#deps = deps
   }
 
+  readonly #handleNotification = (event: Event): void => {
+    const evt = event as CustomEvent<MessageType>
+    if (evt.detail.type === 'WORKFLOW_EVENTBUS_UPDATE') {
+      this.refresh().catch((error: unknown) => {
+        this.#deps.logger.error({ err: error }, 'cron refresh failed')
+      })
+    }
+  }
+
   async start (): Promise<void> {
+    this.#stopped = false
     await this.refresh()
-    this.#deps.notification.addEventListener('notification', (event: Event) => {
-      const evt = event as CustomEvent<MessageType>
-      if (evt.detail.type === 'WORKFLOW_EVENTBUS_UPDATE') {
-        void this.refresh()
-      }
-    })
+    this.#deps.notification.addEventListener('notification', this.#handleNotification)
   }
 
   stop (): void {
+    this.#stopped = true
+    this.#deps.notification.removeEventListener('notification', this.#handleNotification)
     for (const timer of this.#timers.values()) {
       clearTimeout(timer)
     }
@@ -51,6 +59,9 @@ export class CronScheduler {
   }
 
   private scheduleNext (entry: CronTriggerEntry): void {
+    if (this.#stopped) {
+      return
+    }
     const key = CronScheduler.getKey(entry)
     const now = new Date()
     const delayMs = (() => {
