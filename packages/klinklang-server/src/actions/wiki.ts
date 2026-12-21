@@ -33,7 +33,7 @@ export const editWikiInputSchema = z.looseObject({
   title: z.string().min(1).optional(),
   pageid: z.number().int().positive().optional()
 }).refine(input => input.title !== undefined || input.pageid !== undefined, {
-  message: 'title or pageid is required'
+  error: 'title or pageid is required'
 })
 
 export const editWikiOutputSchema = z.looseObject({

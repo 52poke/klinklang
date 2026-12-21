@@ -9,10 +9,10 @@
   "main": "./index.js",
   "typings": "./index.d.ts",
   "dependencies": {
-    "@prisma/client": "^7.9.1",
-    "prisma": "^7.9.1"
+    "@prisma/client": "^7.10.1",
+    "prisma": "^7.10.1"
   },
   "devDependencies": {
-    "@types/node": "^26.1.2"
+    "@types/node": "^26.6.12"
   }
 }

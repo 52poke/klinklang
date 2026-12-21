@@ -4,6 +4,24 @@ import type { Redis } from 'ioredis'
 
 type Callback<T = void> = (err?: Error | null, result?: T) => void
 
+const compareAndSetSession = `
+local current = redis.call('GET', KEYS[1])
+if not current then return 0 end
+local metadata = cjson.decode(current).__fastifySessionMetadata
+local generation = metadata and metadata.generation or ARGV[1]
+if generation ~= ARGV[2] then return 0 end
+
+local ttl = tonumber(ARGV[4])
+if not ttl then
+  redis.call('SET', KEYS[1], ARGV[3])
+elseif ttl > 0 then
+  redis.call('SET', KEYS[1], ARGV[3], 'EX', ttl)
+else
+  redis.call('DEL', KEYS[1])
+end
+return 1
+`
+
 const toSeconds = (cookie?: Session['cookie']): number | undefined => {
   if (cookie === undefined) {
     return undefined
@@ -70,6 +88,19 @@ export class RedisSessionStore implements SessionStore {
       .catch((error: unknown) => {
         callback(error as Error)
       })
+  }
+
+  compareAndSet (sessionId: string, expectedGeneration: string, session: Session, callback: Callback): void {
+    void this.#redis.eval(
+      compareAndSetSession, 1, this.#key(sessionId),
+      sessionId, expectedGeneration, JSON.stringify(session), toSeconds(session.cookie) ?? ''
+    ).then(updated => {
+      if (updated === 0) {
+        callback(Object.assign(new Error('Session missing or changed'), { code: 'ENOENT' }))
+        return
+      }
+      callback(null)
+    }).catch(callback)
   }
 
   destroy (sessionId: string, callback: Callback): void {

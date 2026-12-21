@@ -1,5 +1,5 @@
 packages:
-  - packages/**
+  - packages/*
 
 allowBuilds:
   '@parcel/watcher': true
@@ -10,9 +10,3 @@ allowBuilds:
 
 onlyBuiltDependencies:
   - prisma
-
-minimumReleaseAgeExclude:
-  - dompurify@3.4.12
-
-overrides:
-  dompurify@<=3.4.11: ^3.4.12

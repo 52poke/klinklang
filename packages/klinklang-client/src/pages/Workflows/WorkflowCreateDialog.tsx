@@ -16,6 +16,14 @@ interface WorkflowCreateDialogProps {
   onCreated: (workflow: WorkflowMetadata) => void
 }
 
+const defaultWorkflow = {
+  name: '',
+  isPrivate: false,
+  enabled: true,
+  triggers: [],
+  currentRevision: 1
+}
+
 const createDefaultDefinition = (): StateMachineDefinition => ({
   StartAt: 'Start',
   States: {
@@ -27,20 +35,6 @@ const createDefaultDefinition = (): StateMachineDefinition => ({
 
 export const WorkflowCreateDialog: React.FC<WorkflowCreateDialogProps> = ({ userId, onCreated }) => {
   const [open, setOpen] = useState(false)
-  const defaultWorkflow: WorkflowMetadata = useMemo(() => {
-    const now = new Date().toISOString()
-    return {
-      id: '',
-      name: '',
-      isPrivate: false,
-      enabled: true,
-      triggers: [],
-      currentRevision: 1,
-      createdAt: now,
-      updatedAt: now,
-      userId: userId ?? null
-    }
-  }, [userId])
   const defaultDefinition = useMemo(() => createDefaultDefinition(), [])
 
   return (

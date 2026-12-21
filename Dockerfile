@@ -2,7 +2,7 @@ FROM node:lts
 
 WORKDIR /app
 
-RUN npm i -g pnpm@11
+RUN npm i -g pnpm@12
 
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY packages/klinklang-domain/package.json packages/klinklang-domain/

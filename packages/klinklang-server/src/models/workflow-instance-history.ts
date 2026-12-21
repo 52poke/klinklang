@@ -19,8 +19,7 @@ export async function hasActiveWorkflowInstances (redis: Redis, workflowId: stri
       const parsed: unknown = JSON.parse(record)
       const instance = workflowInstanceStatusSchema.safeParse(parsed)
       return !instance.success || instance.data.status === 'pending' || instance.data.status === 'running'
-    } catch (error) {
-      void error
+    } catch {
       return true
     }
   })

@@ -15,7 +15,7 @@ export const parseTerminologyInputSchema = z.object({
   entrySelector: z.string().min(1),
   idSelector: z.string().min(1).optional(),
   langSelectorMap: z.record(z.string(), z.string()).refine(map => typeof map.zh === 'string', {
-    message: 'langSelectorMap.zh is required'
+    error: 'langSelectorMap.zh is required'
   })
 }).strict()
 

@@ -1,18 +1,44 @@
 import { diContainer } from '@fastify/awilix'
 import type { Workflow } from '@mudkipme/klinklang-prisma'
 import { asValue } from 'awilix'
-import { Queue, QueueEvents, Worker } from 'bullmq'
-import { Redis, type RedisOptions } from 'ioredis'
-import { equal, ok } from 'node:assert/strict'
+import { Queue, QueueEvents, type RedisOptions, Worker } from 'bullmq'
+import { Redis } from 'ioredis'
+import { equal, ok, rejects } from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
+import { promisify } from 'node:util'
 import { processAction } from '../src/actions/register.ts'
 import type { ActionJobData, ActionJobResult } from '../src/actions/interfaces.ts'
 import type { RegExpAction } from '../src/actions/string.ts'
 import type { Config } from '../src/lib/config.ts'
+import { RedisSessionStore } from '../src/lib/session-store.ts'
 import WorkflowInstance from '../src/models/workflow-instance.ts'
 
 const redisUrl = process.env.KLINKLANG_TEST_REDIS_URL
+
+void test('Redis session updates accept legacy sessions and reject stale generations', {
+  skip: redisUrl === undefined ? 'set KLINKLANG_TEST_REDIS_URL to run the Redis integration test' : false
+}, async () => {
+  ok(redisUrl !== undefined)
+  const redis = new Redis(redisUrl, { keyPrefix: `test:${randomUUID()}:` })
+  const store = new RedisSessionStore(redis)
+  const update = promisify(store.compareAndSet.bind(store))
+  const cookie = { originalMaxAge: 60000, maxAge: 60000 }
+  const session = { cookie, __fastifySessionMetadata: { generation: 'new' } }
+  try {
+    await redis.set('sess:id', JSON.stringify({ cookie }))
+    await update('id', 'id', session)
+    ok(await redis.ttl('sess:id') > 0)
+    await rejects(update('id', 'id', { cookie }), { code: 'ENOENT' })
+    equal(await redis.get('sess:id'), JSON.stringify(session))
+    await update('id', 'new', { cookie: { ...cookie, maxAge: 0 } })
+    await rejects(update('id', 'new', session), { code: 'ENOENT' })
+    equal(await redis.get('sess:id'), null)
+  } finally {
+    await redis.del('sess:id')
+    await redis.quit()
+  }
+})
 
 const getConnectionOptions = (urlValue: string): RedisOptions => {
   const url = new URL(urlValue)

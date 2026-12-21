@@ -29,7 +29,7 @@ interface WorkflowFormState {
 interface WorkflowEditPanelProps {
   mode?: 'edit' | 'create'
   workflowId?: string
-  workflow: WorkflowMetadata
+  workflow: Pick<WorkflowMetadata, 'name' | 'isPrivate' | 'enabled' | 'triggers' | 'currentRevision'>
   definition: StateMachineDefinition
   onUpdated: (workflow: WorkflowMetadata, definition: StateMachineDefinition) => void
 }

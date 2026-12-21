@@ -1,11 +1,11 @@
 import {
+  getJsonPathValue,
   getState,
   isParameterTemplate,
   type PassState,
   type StateMachineDefinition,
   type TaskState
 } from '@mudkipme/klinklang-domain'
-import { JSONPath } from 'jsonpath-plus'
 import { render } from '../lib/template.ts'
 
 export type {
@@ -32,10 +32,6 @@ export function getTaskState (definition: StateMachineDefinition, stateName: str
     throw new Error('WORKFLOW_TASK_STATE_NOT_FOUND')
   }
   return state
-}
-
-function getJsonPathValue (context: Record<string, unknown>, path: string): unknown {
-  return JSONPath<unknown[]>({ json: context, path })[0]
 }
 
 const forbiddenResultPathSegments = new Set(['__proto__', 'constructor', 'prototype'])

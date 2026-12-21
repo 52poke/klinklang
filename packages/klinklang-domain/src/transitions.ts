@@ -44,8 +44,9 @@ export function getStateTransitions (state: StateDefinition): StateTransition[] 
   }
 }
 
-function getJsonPathValue (context: Record<string, unknown>, path: string): unknown {
-  return JSONPath<unknown[]>({ json: context, path })[0]
+export function getJsonPathValue (context: Record<string, unknown>, path: string): unknown {
+  const matches = JSONPath({ json: context, path })
+  return Array.isArray(matches) ? matches[0] : undefined
 }
 
 function compareNumericPath (

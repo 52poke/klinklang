@@ -19,13 +19,13 @@
     "test": "node --import tsx --test test/*.test.ts"
   },
   "dependencies": {
-    "jsonpath-plus": "^10.4.0",
+    "jsonpath-plus": "^11.3.0",
     "safe-regex": "^2.1.1",
-    "zod": "^4.4.3"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^26.1.2",
+    "@types/node": "^26.6.12",
     "@types/safe-regex": "^1.1.6",
-    "tsx": "^4.23.5"
+    "tsx": "^4.23.16"
   }
 }
