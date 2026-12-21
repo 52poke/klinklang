@@ -91,7 +91,13 @@ export const Settings: React.FC = () => {
             <CardTitle>Link to a new ActivityPub account</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className='flex flex-col gap-3 sm:flex-row sm:items-center'>
+            <form
+              className='flex flex-col gap-3 sm:flex-row sm:items-center'
+              onSubmit={(event) => {
+                event.preventDefault()
+                fediConnect().catch(() => undefined)
+              }}
+            >
               <Input
                 ref={domainEl}
                 aria-label='Instance domain'
@@ -101,14 +107,12 @@ export const Settings: React.FC = () => {
                 className='sm:max-w-xs'
               />
               <Button
+                type='submit'
                 disabled={connecting || currentUser === null}
-                onClick={() => {
-                  fediConnect().catch(() => undefined)
-                }}
               >
                 {connecting ? 'Connecting…' : 'Connect'}
               </Button>
-            </div>
+            </form>
           </CardContent>
         </Card>
       </div>

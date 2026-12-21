@@ -93,7 +93,7 @@ function validateSchemaValue (
     }
     const properties = schema.properties ?? {}
     for (const required of schema.required ?? []) {
-      if (!(required in value) && !(`${required}.$` in value)) {
+      if (!Object.hasOwn(value, required) && !Object.hasOwn(value, `${required}.$`)) {
         issues.push(`${path}.${required}: required`)
       }
     }

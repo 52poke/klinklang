@@ -196,6 +196,7 @@ void describe('workflow route authorization', () => {
     deepEqual(listQuery, {
       skip: 3,
       take: 10,
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       where: {
         OR: [
           { isPrivate: false },
@@ -223,6 +224,7 @@ void describe('workflow route authorization', () => {
     deepEqual(listQuery, {
       skip: 0,
       take: 200,
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       where: {
         OR: [
           { isPrivate: false },

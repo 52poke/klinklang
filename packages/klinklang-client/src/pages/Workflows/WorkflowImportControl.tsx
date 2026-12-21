@@ -1,4 +1,5 @@
 import {
+  workflowBadRequestResponseSchema,
   workflowImportRequestSchema,
   workflowMutationResponseSchema,
   type WorkflowMetadata
@@ -24,7 +25,12 @@ export const WorkflowImportControl: React.FC<{
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(document)
       })
-      if (!response.ok) throw new Error(`Failed to import workflow (HTTP ${response.status}).`)
+      if (!response.ok) {
+        const parsedError = workflowBadRequestResponseSchema.safeParse(await readJson(response).catch(() => null))
+        throw new Error(parsedError.success
+          ? parsedError.data.issues.join('\n')
+          : `Failed to import workflow (HTTP ${response.status}).`)
+      }
       const data = workflowMutationResponseSchema.parse(await readJson(response))
       onImported(data.workflow)
     } catch (cause) {
@@ -53,7 +59,7 @@ export const WorkflowImportControl: React.FC<{
           />
         </label>
       </Button>
-      {error !== null && <span className='max-w-64 text-right text-xs text-destructive'>{error}</span>}
+      {error !== null && <span className='max-w-64 whitespace-pre-line text-right text-xs text-destructive'>{error}</span>}
     </div>
   )
 }

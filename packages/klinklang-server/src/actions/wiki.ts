@@ -42,9 +42,10 @@ export const editWikiOutputSchema = z.looseObject({
     pageid: z.number().int(),
     title: z.string(),
     contentmodel: z.string(),
-    oldrevid: z.number().int(),
-    newrevid: z.number().int(),
-    newtimestamp: z.string()
+    nochange: z.boolean().optional(),
+    oldrevid: z.number().int().optional(),
+    newrevid: z.number().int().optional(),
+    newtimestamp: z.string().optional()
   })
 })
 

@@ -163,14 +163,17 @@ const LiteralEditor: React.FC<LiteralEditorProps> = ({ schema, value, onChange, 
   const enumOptions = schema.enum?.filter((entry): entry is string => typeof entry === 'string')
   const options = schema['x-ui-options'] ?? enumOptions
   if (options !== undefined && options.length > 0) {
+    const selectedValue = typeof value === 'string' ? value : options[0]
+    const includeCustomOption = typeof value === 'string' && value.length > 0 && !options.includes(value)
     return (
       <select
         aria-label={label}
         className='h-9 w-full rounded-md border bg-background px-3 text-sm'
-        value={typeof value === 'string' ? value : options[0]}
+        value={selectedValue}
         disabled={disabled}
         onChange={(event) => { onChange(event.target.value) }}
       >
+        {includeCustomOption && <option value={value}>{value}</option>}
         {options.map(option => <option key={option} value={option}>{option}</option>)}
       </select>
     )
@@ -279,7 +282,7 @@ const ObjectFields: React.FC<ObjectFieldsProps> = ({ schema, value, onChange, di
         const expressionMode = expression !== undefined
         const template = value[name]
         const templateMode = !expressionMode && isParameterTemplate(template)
-        const present = name in value || expressionMode
+        const present = Object.hasOwn(value, name) || expressionMode
         const setLiteral = (nextValue: unknown): void => {
           onChange(Object.fromEntries([
             ...Object.entries(value).filter(([key]) => key !== expressionKey && key !== name),

@@ -18,10 +18,12 @@ export const validateDefinition = (definition: StateMachineDefinition, actions: 
       issues.push(`States.${stateName}.Resource: unsupported action ${state.Resource}`)
       continue
     }
-    issues.push(
-      ...validateParameterTemplate(state.Parameters ?? {}, action.inputSchema)
-        .map(issue => `States.${stateName}.${issue}`)
-    )
+    if (state.Parameters !== undefined) {
+      issues.push(
+        ...validateParameterTemplate(state.Parameters, action.inputSchema)
+          .map(issue => `States.${stateName}.${issue}`)
+      )
+    }
   }
   return Array.from(new Set(issues))
 }

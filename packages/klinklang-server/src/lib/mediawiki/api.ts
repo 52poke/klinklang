@@ -97,8 +97,9 @@ export interface EditResponse {
     pageid: number
     title: string
     contentmodel: string
-    oldrevid: number
-    newrevid: number
-    newtimestamp: string
+    nochange?: boolean
+    oldrevid?: number
+    newrevid?: number
+    newtimestamp?: string
   }
 }

@@ -33,9 +33,5 @@ export async function createInstanceWithWorkflow (
   trigger?: WorkflowTrigger,
   payload?: unknown
 ): Promise<WorkflowInstance> {
-  const definitionValue = workflow.definition
-  if (definitionValue === null) {
-    throw new Error('ERR_WORKFLOW_DEFINITION_NOT_FOUND')
-  }
   return await WorkflowInstance.create(workflow, trigger, payload)
 }

@@ -27,6 +27,7 @@ export const getTimerDelay = (delayMs: number): number => Math.min(delayMs, MAX_
 
 export class CronScheduler {
   readonly #timers = new Map<string, NodeJS.Timeout>()
+  #activeKeys = new Set<string>()
   readonly #deps: CronSchedulerDeps
   #stopped = false
 
@@ -51,6 +52,7 @@ export class CronScheduler {
 
   stop (): void {
     this.#stopped = true
+    this.#activeKeys.clear()
     this.#deps.notification.removeEventListener('notification', this.#handleNotification)
     for (const timer of this.#timers.values()) {
       clearTimeout(timer)
@@ -58,50 +60,57 @@ export class CronScheduler {
     this.#timers.clear()
   }
 
-  private scheduleNext (entry: CronTriggerEntry): void {
-    if (this.#stopped) {
+  private scheduleNext (entry: CronTriggerEntry, afterTimestamp?: number): void {
+    const key = CronScheduler.getKey(entry)
+    if (this.#stopped || !this.#activeKeys.has(key)) {
       return
     }
-    const key = CronScheduler.getKey(entry)
-    const now = new Date()
-    const delayMs = (() => {
+    const baseTime = afterTimestamp === undefined ? Date.now() : Math.max(Date.now(), afterTimestamp)
+    const nextRun = (() => {
       try {
-        const interval = CronExpressionParser.parse(entry.trigger.pattern, { currentDate: now })
-        const nextRun = interval.next().toDate()
-        return Math.max(0, nextRun.getTime() - Date.now())
+        const interval = CronExpressionParser.parse(entry.trigger.pattern, { currentDate: new Date(baseTime) })
+        return interval.next().toDate().getTime()
       } catch (error) {
         this.#deps.logger.error({ err: error, pattern: entry.trigger.pattern }, 'invalid cron pattern')
         return null
       }
     })()
 
-    if (delayMs === null) {
+    if (nextRun === null) {
       return
     }
 
+    const delayMs = Math.max(0, nextRun - Date.now())
     const timer = setTimeout(() => {
       if (delayMs > MAX_TIMER_DELAY_MS) {
         this.#timers.delete(key)
-        this.scheduleNext(entry)
+        this.scheduleNext(entry, afterTimestamp)
         return
       }
-      void this.runTrigger(entry)
+      void this.runTrigger(entry, nextRun)
     }, getTimerDelay(delayMs))
     this.#timers.set(key, timer)
   }
 
-  private async runTrigger (entry: CronTriggerEntry): Promise<void> {
+  private async runTrigger (entry: CronTriggerEntry, scheduledAt: number): Promise<void> {
     const key = CronScheduler.getKey(entry)
     this.#timers.delete(key)
 
     try {
-      const ok = await this.#deps.redis.set(CronScheduler.getLockKey(entry), '1', 'EX', LOCK_TTL_SECONDS, 'NX')
+      const ok = await this.#deps.redis.set(
+        CronScheduler.getLockKey(entry, scheduledAt),
+        '1',
+        'EX',
+        LOCK_TTL_SECONDS,
+        'NX'
+      )
       if (ok === null) {
         return
       }
 
       const workflow = await this.#deps.prisma.workflow.findUnique({ where: { id: entry.workflowId } })
       if (workflow?.enabled !== true) {
+        this.#activeKeys.delete(key)
         return
       }
 
@@ -109,7 +118,7 @@ export class CronScheduler {
     } catch (error) {
       this.#deps.logger.error({ err: error, workflowId: entry.workflowId }, 'cron trigger failed')
     } finally {
-      this.scheduleNext(entry)
+      this.scheduleNext(entry, scheduledAt)
     }
   }
 
@@ -133,6 +142,7 @@ export class CronScheduler {
     }
 
     const activeKeys = new Set(entries.map(entry => CronScheduler.getKey(entry)))
+    this.#activeKeys = activeKeys
     for (const [key, timer] of this.#timers.entries()) {
       if (!activeKeys.has(key)) {
         clearTimeout(timer)
@@ -152,9 +162,9 @@ export class CronScheduler {
     return `${entry.workflowId}:${entry.trigger.pattern}`
   }
 
-  private static getLockKey (entry: CronTriggerEntry): string {
+  private static getLockKey (entry: CronTriggerEntry, scheduledAt: number): string {
     const hash = createHash('sha256').update(entry.trigger.pattern).digest('hex')
-    return `cron:trigger:${entry.workflowId}:${hash}`
+    return `cron:trigger:${entry.workflowId}:${hash}:${scheduledAt}`
   }
 }
 

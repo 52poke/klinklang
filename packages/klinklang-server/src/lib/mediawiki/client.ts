@@ -80,7 +80,21 @@ class MediaWikiClient {
     })
 
     if (response.ok) {
-      return await response.json() as Response
+      const payload: unknown = await response.json()
+      if (
+        payload !== null
+        && typeof payload === 'object'
+        && 'error' in payload
+        && payload.error !== null
+        && typeof payload.error === 'object'
+      ) {
+        const apiError = payload.error as { code?: unknown; info?: unknown }
+        throw mediaWikiError(
+          typeof apiError.code === 'string' ? apiError.code : 'unknown',
+          typeof apiError.info === 'string' ? apiError.info : JSON.stringify(apiError)
+        )
+      }
+      return payload as Response
     }
 
     throw mediaWikiError(response.status, await response.text())

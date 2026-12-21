@@ -183,9 +183,11 @@ export function diffWorkflowSnapshots (before: WorkflowSnapshot, after: Workflow
     if (isRecord(previous) && isRecord(next)) {
       const keys = new Set([...Object.keys(previous), ...Object.keys(next)])
       for (const key of Array.from(keys).sort()) {
-        visit(appendPath(path, key), previous[key], next[key], {
-          previous: key in previous,
-          next: key in next
+        const hasPrevious = Object.hasOwn(previous, key)
+        const hasNext = Object.hasOwn(next, key)
+        visit(appendPath(path, key), hasPrevious ? previous[key] : undefined, hasNext ? next[key] : undefined, {
+          previous: hasPrevious,
+          next: hasNext
         })
       }
       return

@@ -23,8 +23,8 @@ export const regexpInputSchema = z.object({
 
 export const regexpOutputSchema = z.object({
   matches: z.union([
-    z.array(z.string()),
-    z.array(z.array(z.string()))
+    z.array(z.string().nullable()),
+    z.array(z.array(z.string().nullable()))
   ])
 }).strict()
 
@@ -35,7 +35,7 @@ export interface RegExpActionInput {
 }
 
 export interface RegExpActionOutput {
-  matches: string[] | string[][]
+  matches: Array<string | null> | Array<Array<string | null>>
 }
 
 export interface RegExpAction {
@@ -52,11 +52,11 @@ export class RegexWorker extends ActionWorker<RegExpAction> {
     if (regex.global) {
       const allMatch = Array.from(this.input.text.matchAll(regex))
       return {
-        matches: allMatch.map(result => Array.from(result))
+        matches: allMatch.map(result => Array.from(result, (value: string | undefined) => value ?? null))
       }
     }
     return {
-      matches: Array.from(this.input.text.match(regex) ?? [])
+      matches: Array.from(this.input.text.match(regex) ?? [], (value: string | undefined) => value ?? null)
     }
   }
 }

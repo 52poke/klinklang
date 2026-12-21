@@ -298,6 +298,7 @@ export const WorkflowEditor: React.FC = () => {
           if (baseDefinition === null) return
           const reset = structuredClone(baseDefinition)
           dispatch({ type: 'reset', definition: reset })
+          setFieldIssues({})
           setInspectorVersion(value => value + 1)
           setDefinitionText(JSON.stringify(reset, null, 2))
           setSelectedStateName(reset.StartAt)

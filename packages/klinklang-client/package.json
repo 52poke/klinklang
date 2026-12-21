@@ -18,7 +18,7 @@
     "start": "vite",
     "typecheck": "tsc",
     "test": "node --import tsx --test test/*.test.ts",
-    "shadcn:update": "pnpm dlx shadcn@latest add button input select checkbox textarea card separator dropdown-menu sheet label --overwrite"
+    "shadcn:update": "pnpm dlx shadcn@latest add alert-dialog button card checkbox dialog dropdown-menu input label select separator sheet textarea --overwrite"
   },
   "bugs": {
     "url": "https://github.com/mudkipme/klinklang/issues"

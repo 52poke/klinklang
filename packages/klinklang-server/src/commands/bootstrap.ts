@@ -74,7 +74,7 @@ export default async function bootstrap ({ config, prisma }: { config: Config; p
     }
 
     const content = await readFile(filename, { encoding: 'utf-8' })
-    const workflows = loadAll(content)
+    const workflows = loadAll(content).filter(input => input !== null && input !== undefined)
     await Promise.all(workflows.map(async input => {
       await setupWorkflow(prisma, workflowConfigSchema.parse(input))
     }))

@@ -98,7 +98,8 @@ function applyResultPath (
   if (pathSegments.some(segment => forbiddenResultPathSegments.has(segment))) {
     throw new Error('UNSUPPORTED_RESULT_PATH')
   }
-  let current: Record<string, unknown> = context
+  const cloned = structuredClone(context)
+  let current: Record<string, unknown> = cloned
   for (let index = 0; index < pathSegments.length - 1; index += 1) {
     const segment = pathSegments[index]
     const existing = current[segment]
@@ -108,7 +109,7 @@ function applyResultPath (
     current = current[segment] as Record<string, unknown>
   }
   current[pathSegments[pathSegments.length - 1]] = result
-  return context
+  return cloned
 }
 
 function applyOutputPath (context: Record<string, unknown>, outputPath?: string | null): Record<string, unknown> {

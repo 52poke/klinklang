@@ -55,6 +55,7 @@ const workflowRoutes: FastifyPluginCallbackZod = (fastify) => {
       const workflows = await prisma.workflow.findMany({
         skip: offset,
         take: limit,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         where: {
           OR: [
             { isPrivate: false },

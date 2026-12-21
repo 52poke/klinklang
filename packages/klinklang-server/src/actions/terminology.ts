@@ -100,9 +100,10 @@ export class ParseTerminologyWorker extends ActionWorker<ParseTerminologyListAct
           }
 
           const text = $(line).find(this.input.langSelectorMap.zh).text().trim()
-          const texts = dict.get(textId)
-          if (texts !== undefined && text !== '') {
+          if (text !== '') {
+            const texts = dict.get(textId) ?? {}
             texts[variant] = text
+            dict.set(textId, texts)
           }
         })
       }

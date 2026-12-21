@@ -11,15 +11,15 @@ A collection of utilities and automation tools for [52Poké Wiki](https://wiki.5
 
 ## Terminology search API
 
-Your translation agent can call `POST /api/terminology/search` without signing in. Send names or phrases from the source text and use the returned categories to choose the right meaning in context.
+Your can call `POST /api/terminology/search` without signing in. Send names or phrases from the source text and use the returned categories to choose the right meaning in context.
 
 ```sh
-curl http://localhost:3000/api/terminology/search \
+curl https://util.52poke.wiki/api/terminology/search \
   -H 'Content-Type: application/json' \
   -d '{"sourceLng":"en","targetLng":"zh-hans","keywords":["Pika","unknown"],"categories":["pokemon"]}'
 ```
 
-If Pikachu is the only match, the agent receives this response.
+If Pikachu is the only match, you will receive this response.
 
 ```json
 {

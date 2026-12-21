@@ -1,7 +1,6 @@
 import createError from '@fastify/error'
 import type { Prisma } from '@mudkipme/klinklang-prisma'
 import type { FastifyPluginCallback, FastifyRequest } from 'fastify'
-import type { Token } from 'oauth-1.0a'
 
 const oauthRoutes: FastifyPluginCallback = (fastify) => {
   fastify.get('/oauth/login', async (request, reply) => {
@@ -20,7 +19,7 @@ const oauthRoutes: FastifyPluginCallback = (fastify) => {
         throw createError('INVALID_OAUTH_CALLBACK', 'invalid oauth callback', 400)()
       }
 
-      const token = await mediaWikiOAuth.verify(verifier, request.session.loginToken as Token)
+      const token = await mediaWikiOAuth.verify(verifier, request.session.loginToken)
       // oxlint-disable-next-line no-param-reassign -- fastify session mutation
       delete request.session.loginToken
 

@@ -93,9 +93,15 @@ export const buildTriggerPayloads = (drafts: TriggerDraft[]): { triggers: Workfl
       }
     }
     const throttleText = draft.throttle.trim()
-    const throttleValue = throttleText.length === 0 ? undefined : Number.parseInt(throttleText, 10)
-    if (throttleText.length > 0 && Number.isNaN(throttleValue)) {
-      return { triggers: [], error: 'Throttle must be a number.' }
+    let throttleValue: number | undefined = undefined
+    if (throttleText.length > 0) {
+      if (!/^\d+$/v.test(throttleText)) {
+        return { triggers: [], error: 'Throttle must be a positive integer.' }
+      }
+      throttleValue = Number(throttleText)
+      if (!Number.isSafeInteger(throttleValue) || throttleValue <= 0) {
+        return { triggers: [], error: 'Throttle must be a positive integer.' }
+      }
     }
     triggers.push({
       type: draft.type,

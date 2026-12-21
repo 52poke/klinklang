@@ -166,8 +166,9 @@ export class TerminologyService {
     if (this.#terminologyDataCache === undefined) {
       await this.updateTerminologyCache()
     }
+    const categorySet = categories === undefined ? undefined : new Set(categories)
     const terms = (this.#terminologyDataCache ?? []).filter(term =>
-      (categories === undefined || categories.includes(term.category))
+      (categorySet === undefined || categorySet.has(term.category))
       && (term.lang === sourceLng || term.lang === resultLng)
     )
 

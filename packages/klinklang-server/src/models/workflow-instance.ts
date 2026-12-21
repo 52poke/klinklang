@@ -255,9 +255,6 @@ class WorkflowInstance {
         throw error
       }
     }
-    if (transition.traversed.some(name => definition.States[name].Type === 'Pass')) {
-      await this.save()
-    }
     this.currentStateName = transition.name
     if (transition.status === 'failed') {
       return { status: 'failed', reason: getFailStateReason(transition.state) }
