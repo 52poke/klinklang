@@ -12,6 +12,7 @@ import { MediaWikiOAuth } from './oauth.ts'
 import { getQueue } from './queue.ts'
 import { getRedis } from './redis.ts'
 import { getWorker } from './worker.ts'
+import { WorkflowRunner } from './workflow-runner.ts'
 
 export async function register (providedConfig?: Config): Promise<void> {
   const config = providedConfig ?? await loadConfig()
@@ -27,8 +28,9 @@ export async function register (providedConfig?: Config): Promise<void> {
       service.dispose()
     }),
     discordClient: asFunction(getDiscordClient).singleton(),
-    worker: asFunction(getWorker).singleton(),
     queue: asFunction(getQueue).singleton(),
+    workflowRunner: asClass(WorkflowRunner).singleton(),
+    worker: asFunction(getWorker).singleton(),
     logger: asFunction(getLogger).singleton(),
     fediverseService: asClass(FediverseService).singleton()
   })

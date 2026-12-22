@@ -7,6 +7,33 @@ export class InMemoryRedis {
   readonly strings = new Map<string, string>()
   readonly expirations = new Map<string, number>()
   readonly sortedSets = new Map<string, Map<string, number>>()
+  readonly ranges: Array<{ key: string; start: number; stop: number }> = []
+
+  async eval (
+    _script: string,
+    numKeys: number,
+    ...args: Array<string | number>
+  ): Promise<number> {
+    const keys = args.slice(0, numKeys).map(String)
+    const argv = args.slice(numKeys).map(String)
+    const [instanceKey, indexKey] = keys
+    const [isNew, expectedVersion, payload, score, ttl, member, pruneBefore, pruneRank] = argv
+    const current = this.strings.get(instanceKey)
+    if (isNew === '1') {
+      if (current !== undefined) return 0
+    } else {
+      if (current === undefined) return 0
+      const decoded = JSON.parse(current) as { version?: number }
+      if (String(decoded.version ?? 0) !== expectedVersion) return 0
+    }
+    const ttlSeconds = Number(ttl)
+    await this.set(instanceKey, payload, 'EX', ttlSeconds)
+    await this.zadd(indexKey, Number(score), member)
+    await this.zremrangebyscore(indexKey, '-inf', Number(pruneBefore))
+    await this.zremrangebyrank(indexKey, 0, Number(pruneRank))
+    await this.expire(indexKey, ttlSeconds)
+    return 1
+  }
 
   async set (key: string, value: string, ...args: Array<string | number>): Promise<'OK' | null> {
     await Promise.resolve()
@@ -43,6 +70,7 @@ export class InMemoryRedis {
 
   async zrevrange (key: string, start: number, stop: number): Promise<string[]> {
     await Promise.resolve()
+    this.ranges.push({ key, start, stop })
     const entries = this.sortedEntries(key).reverse()
     const end = stop < 0 ? entries.length + stop + 1 : stop + 1
     return entries.slice(start, Math.max(start, end)).map(entry => entry.member)

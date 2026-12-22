@@ -13,6 +13,7 @@ interface RequestOptions {
   params?: URLSearchParams
   method: 'GET' | 'POST'
   form?: object
+  signal?: AbortSignal
 }
 
 const mediaWikiError = createError('MEDIAWIKI_ERROR', 'MediaWiki Error (%s): %s')
@@ -27,7 +28,7 @@ class MediaWikiClient {
     this.#token = options.token
   }
 
-  private async makeRequest<Response> ({ params, method, form }: RequestOptions): Promise<Response> {
+  private async makeRequest<Response> ({ params, method, form, signal }: RequestOptions): Promise<Response> {
     const url = new URL(this.#apiRoot)
 
     url.searchParams.set('format', 'json')
@@ -76,7 +77,8 @@ class MediaWikiClient {
     const response = await fetch(url.toString(), {
       method,
       body,
-      headers
+      headers,
+      signal
     })
 
     if (response.ok) {
@@ -100,15 +102,15 @@ class MediaWikiClient {
     throw mediaWikiError(response.status, await response.text())
   }
 
-  private async queryToken (type = 'csrf'): Promise<QueryTokenResponse> {
+  private async queryToken (type = 'csrf', signal?: AbortSignal): Promise<QueryTokenResponse> {
     const params = new URLSearchParams()
     params.set('action', 'query')
     params.set('meta', 'tokens')
     params.set('type', type)
-    return await this.makeRequest({ method: 'GET', params })
+    return await this.makeRequest({ method: 'GET', params, signal })
   }
 
-  public async parse (page: string, variant?: string): Promise<ParseResponse> {
+  public async parse (page: string, variant?: string, signal?: AbortSignal): Promise<ParseResponse> {
     const params = new URLSearchParams()
     params.set('action', 'parse')
     params.set('page', page)
@@ -116,27 +118,28 @@ class MediaWikiClient {
     if (variant !== undefined) {
       params.set('variant', variant)
     }
-    return await this.makeRequest({ method: 'GET', params })
+    return await this.makeRequest({ method: 'GET', params, signal })
   }
 
-  public async queryRevision (titles: string[]): Promise<QueryRevisionResponse> {
+  public async queryRevision (titles: string[], signal?: AbortSignal): Promise<QueryRevisionResponse> {
     const params = new URLSearchParams()
     params.set('action', 'query')
     params.set('prop', 'revisions')
     params.set('titles', titles.join('|'))
     params.set('rvslots', '*')
     params.set('rvprop', 'content')
-    return await this.makeRequest({ method: 'GET', params })
+    return await this.makeRequest({ method: 'GET', params, signal })
   }
 
-  public async edit (request: EditRequest): Promise<EditResponse> {
-    const token = await this.queryToken()
+  public async edit (request: EditRequest, signal?: AbortSignal): Promise<EditResponse> {
+    const token = await this.queryToken('csrf', signal)
     const params = new URLSearchParams()
     params.set('action', 'edit')
 
     return await this.makeRequest({
       method: 'POST',
       params,
+      signal,
       form: {
         ...request,
         token: token.query.tokens.csrftoken

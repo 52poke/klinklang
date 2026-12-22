@@ -83,12 +83,12 @@ export abstract class WikiWorker<T extends ActionContract> extends ActionWorker<
 export class GetHTMLWorker extends WikiWorker<GetHTMLAction> {
   public async process (): Promise<GetHTMLActionOutput> {
     const client = await this.getWikiClient()
-    const promise = client.parse(this.input.title)
+    const promise = client.parse(this.input.title, undefined, this.signal)
     const hansPromise = this.input.variants?.includes('zh-hans') === true
-      ? client.parse(this.input.title, 'zh-hans')
+      ? client.parse(this.input.title, 'zh-hans', this.signal)
       : undefined
     const hantPromise = this.input.variants?.includes('zh-hant') === true
-      ? client.parse(this.input.title, 'zh-hant')
+      ? client.parse(this.input.title, 'zh-hant', this.signal)
       : undefined
     const [pageDefault, pageHant, pageHans] = await Promise.all([
       promise,
@@ -125,7 +125,7 @@ export interface GetTextAction {
 export class GetTextWorker extends WikiWorker<GetTextAction> {
   public async process (): Promise<GetTextActionOutput> {
     const client = await this.getWikiClient()
-    const response = await client.queryRevision([this.input.title])
+    const response = await client.queryRevision([this.input.title], this.signal)
     const mainSlot = response.query.pages.at(0)?.revisions?.at(0)?.slots.main
     return {
       text: mainSlot?.content ?? ''
@@ -147,6 +147,6 @@ export class EditWikiWorker extends WikiWorker<EditWikiAction> {
     return await client.edit({
       bot: true,
       ...this.input
-    })
+    }, this.signal)
   }
 }

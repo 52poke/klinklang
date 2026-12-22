@@ -1,16 +1,17 @@
-import { type Job, Worker } from 'bullmq'
+import { Worker } from 'bullmq'
 import type { Logger } from 'pino'
-import type { ActionContract, ActionJobData, ActionJobResult } from '../actions/interfaces.ts'
-import { processAction } from '../actions/register.ts'
-import WorkflowInstance from '../models/workflow-instance.ts'
 import type { Config } from './config.ts'
+import { WORKFLOW_QUEUE_NAME } from './queue.ts'
+import type { WorkflowRunner } from './workflow-runner.ts'
 
-const queueName = 'klinklang-queue'
-
-export const getWorker = ({ config, logger }: { config: Config; logger: Logger }): Worker => {
+export const getWorker = ({ config, logger, workflowRunner }: {
+  config: Config
+  logger: Logger
+  workflowRunner: WorkflowRunner
+}): Worker => {
   const worker = new Worker(
-    queueName,
-    async <T extends ActionContract>(job: Job<ActionJobData<T>, ActionJobResult<T>>) => await processAction(job),
+    WORKFLOW_QUEUE_NAME,
+    async (job) => await workflowRunner.processJob(job),
     {
       connection: config.get('redis'),
       autorun: false,
@@ -21,26 +22,6 @@ export const getWorker = ({ config, logger }: { config: Config; logger: Logger }
 
   worker.on('failed', (job, err) => {
     logger.error(`job ${job?.id ?? ''} failed: ${err.message}`)
-    if (job?.data !== undefined) {
-      if (err.message === 'WORKFLOW_INSTANCE_CANCELLED') {
-        return
-      }
-      const attempts = job.opts.attempts ?? 1
-      const willRetry = job.attemptsMade < attempts
-      void WorkflowInstance.getInstance(job.data.workflowId, job.data.instanceId)
-        .then(async (instance) => {
-          if (instance !== null) {
-            if (job.id === undefined) {
-              await instance.fail(err.message)
-            } else {
-              await instance.recordJobFailure(job.id, err.message, willRetry)
-            }
-          }
-        })
-        .catch((error: unknown) => {
-          logger.error({ err: error }, 'failed to mark workflow instance as failed')
-        })
-    }
   })
   return worker
 }

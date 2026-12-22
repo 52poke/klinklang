@@ -1,7 +1,5 @@
-import { diContainer } from '@fastify/awilix'
 import {
   stateMachineDefinitionSchema,
-  workflowInstanceSchema,
   type StateMachineDefinition,
   type WorkflowInstance as WorkflowInstanceData,
   type WorkflowStepExecution,
@@ -9,7 +7,6 @@ import {
 } from '@mudkipme/klinklang-domain'
 import type { Workflow } from '@mudkipme/klinklang-prisma'
 import { randomUUID } from 'node:crypto'
-import type { z } from 'zod'
 import type { ActionContract, ActionJobData } from '../actions/interfaces.ts'
 import { getActionJobOptions } from '../actions/register.ts'
 import {
@@ -22,15 +19,19 @@ import {
 import {
   createQueuedStep,
   getFailStateReason,
-  type WorkflowTransition
+  listInstanceRecords,
+  loadInstanceRecord,
+  MAX_CAS_ATTEMPTS,
+  resolveInstanceDep,
+  saveInstanceRecord,
+  WorkflowInstanceConflictError,
+  type PlannedTransition,
+  type WorkflowInstanceDeps,
+  type WorkflowInstanceStorageData
 } from './workflow-execution.ts'
 
-export type { WorkflowInstanceData }
-
-const workflowInstanceStorageSchema = workflowInstanceSchema.extend({
-  definition: stateMachineDefinitionSchema.optional()
-})
-type WorkflowInstanceStorageData = z.infer<typeof workflowInstanceStorageSchema>
+export type { PlannedTransition, WorkflowInstanceData, WorkflowInstanceDeps }
+export { WorkflowInstanceConflictError }
 
 class WorkflowInstance {
   public readonly workflowId: string
@@ -47,8 +48,15 @@ class WorkflowInstance {
   public steps: WorkflowStepExecution[]
   public readonly trigger?: WorkflowTrigger
   #definition?: StateMachineDefinition
+  #version: number
+  #persisted: boolean
+  readonly #deps?: Partial<WorkflowInstanceDeps>
 
-  private constructor (data: WorkflowInstanceStorageData) {
+  private constructor (
+    data: WorkflowInstanceStorageData,
+    persisted: boolean,
+    deps?: Partial<WorkflowInstanceDeps>
+  ) {
     this.workflowId = data.workflowId
     this.instanceId = data.instanceId
     this.firstJobId = data.firstJobId
@@ -63,6 +71,9 @@ class WorkflowInstance {
     this.steps = data.steps
     this.trigger = data.trigger
     this.#definition = data.definition
+    this.#version = data.version
+    this.#persisted = persisted
+    this.#deps = deps
   }
 
   public toJSON (): WorkflowInstanceData {
@@ -84,104 +95,103 @@ class WorkflowInstance {
   }
 
   public async save (): Promise<void> {
-    const { config, redis } = diContainer.cradle
-    const workflowConfig = config.get('workflow')
-    const retentionSeconds = Math.max(1, workflowConfig.instanceRetentionSeconds)
-    const historyLimit = Math.max(1, workflowConfig.instanceHistoryLimit)
-    const instanceKey = `workflow-instance:${this.workflowId}:${this.instanceId}`
-    const indexKey = `workflow-instances:${this.workflowId}`
-    const now = Date.now()
+    const nextVersion = this.#version + 1
     const data: WorkflowInstanceStorageData = {
       ...this.toJSON(),
-      definition: this.#definition
+      definition: this.#definition,
+      version: nextVersion
     }
-    await redis.zadd(indexKey, now, this.instanceId)
-    await Promise.all([
-      redis.set(instanceKey, JSON.stringify(data), 'EX', retentionSeconds),
-      redis.zremrangebyscore(indexKey, '-inf', now - retentionSeconds * 1000),
-      redis.zremrangebyrank(indexKey, 0, -historyLimit - 1),
-      redis.expire(indexKey, retentionSeconds)
-    ])
+    await saveInstanceRecord(data, this.#persisted, this.#version, this.#deps)
+    this.#version = nextVersion
+    this.#persisted = true
   }
 
-  public async started (jobId?: string, stateName?: string): Promise<void> {
-    if (this.status === 'cancelled') {
-      throw new Error('WORKFLOW_INSTANCE_CANCELLED')
+  public static async updateWithRetry<T> (
+    workflowId: string,
+    instanceId: string,
+    mutate: (instance: WorkflowInstance) => Promise<{ save: boolean; result: T }> | { save: boolean; result: T },
+    deps?: Partial<WorkflowInstanceDeps>
+  ): Promise<{ instance: WorkflowInstance | null; result: T | undefined }> {
+    for (let attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt += 1) {
+      const instance = await WorkflowInstance.getInstance(workflowId, instanceId, deps)
+      if (instance === null) return { instance: null, result: undefined }
+      const outcome = await mutate(instance)
+      if (!outcome.save) return { instance, result: outcome.result }
+      try {
+        await instance.save()
+        return { instance, result: outcome.result }
+      } catch (error) {
+        if (error instanceof WorkflowInstanceConflictError && attempt + 1 < MAX_CAS_ATTEMPTS) continue
+        throw error
+      }
     }
+    throw new WorkflowInstanceConflictError(workflowId, instanceId)
+  }
+
+  public applyStarted (jobId?: string, stateName?: string): void {
+    if (this.status === 'cancelled') throw new Error('WORKFLOW_INSTANCE_CANCELLED')
     const now = Date.now()
     this.currentJobId = jobId
     this.currentStateName = stateName ?? this.currentStateName
     this.status = 'running'
     this.startedAt ??= new Date(now)
-    if (jobId !== undefined) {
-      const step = this.steps.find(candidate => candidate.jobId === jobId)
-      if (step !== undefined) {
-        step.status = 'running'
-        step.startedAt ??= now
-        step.attempts += 1
-        step.logs.push({
-          timestamp: now,
-          level: 'info',
-          message: `Attempt ${step.attempts} started.`
-        })
-      }
+    const step = jobId === undefined ? undefined : this.steps.find(candidate => candidate.jobId === jobId)
+    if (step !== undefined) {
+      step.status = 'running'
+      step.startedAt ??= now
+      step.attempts += 1
+      step.logs.push({ timestamp: now, level: 'info', message: `Attempt ${step.attempts} started.` })
     }
+  }
+
+  public async started (jobId?: string, stateName?: string): Promise<void> {
+    this.applyStarted(jobId, stateName)
     await this.save()
   }
 
-  public async update (
+  public async applyStepOutput (
     jobId: string | undefined,
     currentStateName: string,
     output: ActionContract['output']
-  ): Promise<void> {
-    if (this.status === 'cancelled') {
-      return
-    }
+  ): Promise<boolean> {
+    if (this.status === 'cancelled') return false
     const definition = await this.getDefinition()
     const state = getTaskState(definition, currentStateName)
     this.context = applyStateOutput(state, this.context, output)
-    if (jobId !== undefined) {
-      const step = this.steps.find(candidate => candidate.jobId === jobId)
-      if (step !== undefined) {
-        const now = Date.now()
-        step.status = 'completed'
-        step.output = output
-        step.completedAt = now
-        step.durationMs = Math.max(0, now - (step.startedAt ?? step.queuedAt))
-        step.failureReason = undefined
-        step.logs.push({ timestamp: now, level: 'info', message: 'Step completed.' })
-      }
+    const step = jobId === undefined ? undefined : this.steps.find(candidate => candidate.jobId === jobId)
+    if (step !== undefined) {
+      const now = Date.now()
+      step.status = 'completed'
+      step.output = output
+      step.completedAt = now
+      step.durationMs = Math.max(0, now - (step.startedAt ?? step.queuedAt))
+      step.failureReason = undefined
+      step.logs.push({ timestamp: now, level: 'info', message: 'Step completed.' })
     }
-    await this.save()
+    return true
   }
 
-  public async fail (reason = 'Workflow execution failed.'): Promise<void> {
-    if (this.status === 'cancelled') {
-      return
-    }
+  public applyFail (reason = 'Workflow execution failed.'): boolean {
+    if (this.status === 'cancelled') return false
     this.completedAt = new Date()
     this.status = 'failed'
     this.failureReason = reason
-    await this.save()
+    return true
   }
 
-  public async complete (): Promise<void> {
-    if (this.status === 'cancelled') {
-      return
-    }
+  public applyComplete (): boolean {
+    if (this.status === 'cancelled') return false
     this.completedAt = new Date()
     this.status = 'completed'
     this.failureReason = undefined
-    await this.save()
+    return true
   }
 
-  public async recordJobFailure (jobId: string, reason: string, willRetry: boolean): Promise<void> {
-    if (this.status === 'cancelled') {
-      return
-    }
-    const step = this.steps.find(candidate => candidate.jobId === jobId)
-    const now = Date.now()
+  public applyJobFailure (jobId: string | undefined, reason: string, willRetry: boolean): boolean {
+    if (this.status === 'cancelled') return false
+    const step = jobId === undefined ? undefined : this.steps.find(candidate => candidate.jobId === jobId)
     if (step !== undefined) {
+      const now = Date.now()
       step.failureReason = reason
       step.logs.push({ timestamp: now, level: 'error', message: reason })
       if (willRetry) {
@@ -195,32 +205,30 @@ class WorkflowInstance {
     }
     if (willRetry) {
       this.status = 'pending'
-      await this.save()
-      return
+      return true
     }
-    await this.fail(reason)
+    return this.applyFail(reason)
   }
 
-  public async appendStepLog (
-    jobId: string | undefined,
-    level: 'debug' | 'info' | 'warn' | 'error',
-    message: string
-  ): Promise<void> {
-    if (jobId === undefined) {
-      return
-    }
-    const step = this.steps.find(candidate => candidate.jobId === jobId)
-    if (step === undefined) {
-      return
-    }
-    step.logs.push({ timestamp: Date.now(), level, message })
+  public async recordJobFailure (jobId: string, reason: string, willRetry: boolean): Promise<void> {
+    if (!this.applyJobFailure(jobId, reason, willRetry)) return
     await this.save()
   }
 
-  public async createNextJob<T extends ActionContract> (
+  public applyStepLog (
+    jobId: string | undefined,
+    level: 'debug' | 'info' | 'warn' | 'error',
+    message: string
+  ): boolean {
+    const step = jobId === undefined ? undefined : this.steps.find(candidate => candidate.jobId === jobId)
+    if (step === undefined) return false
+    step.logs.push({ timestamp: Date.now(), level, message })
+    return true
+  }
+
+  public async planNextTransition<T extends ActionContract> (
     currentStateName: string
-  ): Promise<WorkflowTransition<T>> {
-    const { queue } = diContainer.cradle
+  ): Promise<PlannedTransition<T>> {
     const definition = await this.getDefinition()
     const transition = interpretStateTransition(definition, {
       afterStateName: currentStateName,
@@ -241,91 +249,19 @@ class WorkflowInstance {
       this.currentJobId = jobId
       this.currentStateName = transition.name
       this.status = 'pending'
-      await this.save()
-      try {
-        const job = await queue.add(
-          transition.state.Resource,
-          jobData,
-          getActionJobOptions(transition.state.Resource, jobId)
-        ) as Extract<WorkflowTransition<T>, { status: 'scheduled' }>['job']
-        return { status: 'scheduled', job }
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error)
-        await this.recordJobFailure(jobId, reason, false)
-        throw error
-      }
+      return { status: 'task', jobId, jobData }
     }
     this.currentStateName = transition.name
     if (transition.status === 'failed') {
-      return { status: 'failed', reason: getFailStateReason(transition.state) }
+      const reason = getFailStateReason(transition.state)
+      this.applyFail(reason)
+      return { status: 'failed', reason }
     }
+    this.applyComplete()
     return { status: 'completed' }
   }
 
-  public static async create (
-    workflow: Workflow,
-    trigger?: WorkflowTrigger,
-    payload?: unknown
-  ): Promise<WorkflowInstance> {
-    const definitionValue = workflow.definition
-    if (definitionValue === null) {
-      throw new Error('ERR_WORKFLOW_DEFINITION_NOT_FOUND')
-    }
-    const definition = stateMachineDefinitionSchema.parse(definitionValue)
-    const transition = interpretStateTransition(definition, {
-      context: { payload },
-      applyPassState
-    })
-    const instanceId = randomUUID()
-    const jobId = randomUUID()
-    const isTerminal = transition.status !== 'task'
-    const jobData: ActionJobData<ActionContract> | undefined = transition.status === 'task'
-      ? {
-          actionType: transition.state.Resource,
-          input: buildStateInput(transition.state, transition.context),
-          workflowId: workflow.id,
-          instanceId,
-          stateName: transition.name
-        }
-      : undefined
-    const failureReason = transition.status === 'failed' ? getFailStateReason(transition.state) : undefined
-    const data: WorkflowInstanceStorageData = {
-      workflowId: workflow.id,
-      instanceId,
-      firstJobId: jobId,
-      currentJobId: jobData === undefined ? undefined : jobId,
-      currentStateName: transition.name,
-      status: transition.status === 'task' ? 'pending' : transition.status,
-      createdAt: Date.now(),
-      completedAt: isTerminal ? Date.now() : undefined,
-      failureReason,
-      trigger,
-      context: transition.context,
-      steps: jobData === undefined ? [] : [createQueuedStep(jobId, jobData)],
-      definition
-    }
-    const instance = new WorkflowInstance(data)
-    await instance.save()
-
-    if (transition.status !== 'task') {
-      return instance
-    }
-
-    try {
-      await diContainer.cradle.queue.add(
-        transition.state.Resource,
-        jobData,
-        getActionJobOptions(transition.state.Resource, jobId)
-      )
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error)
-      await instance.recordJobFailure(jobId, reason, false)
-      throw error
-    }
-    return instance
-  }
-
-  public async cancel (reason = 'Cancelled by user.'): Promise<void> {
+  public applyCancel (reason: string): string | undefined {
     if (this.status === 'completed' || this.status === 'failed' || this.status === 'cancelled') {
       throw new Error('WORKFLOW_INSTANCE_NOT_CANCELLABLE')
     }
@@ -343,33 +279,10 @@ class WorkflowInstance {
       step.durationMs = Math.max(0, now - (step.startedAt ?? step.queuedAt))
       step.logs.push({ timestamp: now, level: 'warn', message: reason })
     }
-    await this.save()
-
-    if (this.currentJobId === undefined) {
-      return
-    }
-    const job = await diContainer.cradle.queue.getJob(this.currentJobId)
-    if (job === undefined) {
-      return
-    }
-    const jobState = await job.getState()
-    if (jobState !== 'active') {
-      await job.remove()
-      if (step !== undefined) {
-        step.logs.push({ timestamp: Date.now(), level: 'info', message: 'Queued job removed.' })
-        await this.save()
-      }
-    } else if (step !== undefined) {
-      step.logs.push({
-        timestamp: Date.now(),
-        level: 'warn',
-        message: 'Active work could not be preempted; subsequent transitions are blocked.'
-      })
-      await this.save()
-    }
+    return this.currentJobId
   }
 
-  public async retry (): Promise<void> {
+  public async prepareRetry (): Promise<{ jobId: string; jobData: ActionJobData<ActionContract> }> {
     if (this.status !== 'failed' || this.currentStateName === undefined) {
       throw new Error('WORKFLOW_INSTANCE_NOT_RETRYABLE')
     }
@@ -378,9 +291,7 @@ class WorkflowInstance {
       throw new Error('WORKFLOW_INSTANCE_NOT_RETRYABLE')
     }
     const state = definition.States[this.currentStateName]
-    if (state.Type !== 'Task') {
-      throw new Error('WORKFLOW_INSTANCE_NOT_RETRYABLE')
-    }
+    if (state.Type !== 'Task') throw new Error('WORKFLOW_INSTANCE_NOT_RETRYABLE')
     const failedStep = this.steps.findLast(candidate =>
       candidate.stateName === this.currentStateName && candidate.status === 'failed'
     )
@@ -397,16 +308,118 @@ class WorkflowInstance {
     this.status = 'pending'
     this.failureReason = undefined
     this.completedAt = undefined
-    await this.save()
+    return { jobId, jobData }
+  }
+
+  public static async create (
+    workflow: Workflow,
+    trigger?: WorkflowTrigger,
+    payload?: unknown,
+    deps?: Partial<WorkflowInstanceDeps>
+  ): Promise<WorkflowInstance> {
+    if (workflow.definition === null) throw new Error('ERR_WORKFLOW_DEFINITION_NOT_FOUND')
+    const definition = stateMachineDefinitionSchema.parse(workflow.definition)
+    const transition = interpretStateTransition(definition, { context: { payload }, applyPassState })
+    const instanceId = randomUUID()
+    const jobId = randomUUID()
+    const isTerminal = transition.status !== 'task'
+    const jobData: ActionJobData<ActionContract> | undefined = transition.status === 'task'
+      ? {
+          actionType: transition.state.Resource,
+          input: buildStateInput(transition.state, transition.context),
+          workflowId: workflow.id,
+          instanceId,
+          stateName: transition.name
+        }
+      : undefined
+    const instance = new WorkflowInstance({
+      workflowId: workflow.id,
+      instanceId,
+      firstJobId: jobId,
+      currentJobId: jobData === undefined ? undefined : jobId,
+      currentStateName: transition.name,
+      status: transition.status === 'task' ? 'pending' : transition.status,
+      createdAt: Date.now(),
+      completedAt: isTerminal ? Date.now() : undefined,
+      failureReason: transition.status === 'failed' ? getFailStateReason(transition.state) : undefined,
+      trigger,
+      context: transition.context,
+      steps: jobData === undefined ? [] : [createQueuedStep(jobId, jobData)],
+      definition,
+      version: 0
+    }, false, deps)
+    await instance.save()
+
+    if (transition.status !== 'task') return instance
+    const queue = resolveInstanceDep('queue', deps)
     try {
-      await diContainer.cradle.queue.add(
-        state.Resource,
-        jobData,
-        getActionJobOptions(state.Resource, jobId)
+      await queue.add(transition.state.Resource, jobData, getActionJobOptions(transition.state.Resource, jobId))
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error)
+      await WorkflowInstance.updateWithRetry(workflow.id, instanceId, current => ({
+        save: current.applyJobFailure(jobId, reason, false),
+        result: undefined
+      }), deps)
+      throw error
+    }
+    return instance
+  }
+
+  public async cancel (reason = 'Cancelled by user.'): Promise<void> {
+    const queue = resolveInstanceDep('queue', this.#deps)
+    const { instance: cancelled, result: targetJobId } = await WorkflowInstance.updateWithRetry(
+      this.workflowId,
+      this.instanceId,
+      current => ({ save: true, result: current.applyCancel(reason) }),
+      this.#deps
+    )
+    if (cancelled === null) throw new Error('WORKFLOW_INSTANCE_NOT_FOUND')
+    this.syncFrom(cancelled)
+    if (targetJobId === undefined) return
+
+    const job = await queue.getJob(targetJobId)
+    if (job === undefined) return
+    const jobState = await job.getState()
+    const isActive = jobState === 'active'
+    if (!isActive) await job.remove()
+    const log = isActive
+      ? { level: 'warn' as const, message: 'Active work could not be preempted; subsequent transitions are blocked.' }
+      : { level: 'info' as const, message: 'Queued job removed.' }
+    const { instance: logged } = await WorkflowInstance.updateWithRetry(
+      this.workflowId,
+      this.instanceId,
+      current => ({ save: current.applyStepLog(targetJobId, log.level, log.message), result: undefined }),
+      this.#deps
+    )
+    if (logged !== null) this.syncFrom(logged)
+  }
+
+  public async retry (): Promise<void> {
+    const queue = resolveInstanceDep('queue', this.#deps)
+    const { instance: updated, result: scheduled } = await WorkflowInstance.updateWithRetry(
+      this.workflowId,
+      this.instanceId,
+      async current => ({ save: true, result: await current.prepareRetry() }),
+      this.#deps
+    )
+    if (updated === null || scheduled === undefined) throw new Error('WORKFLOW_INSTANCE_NOT_FOUND')
+    this.syncFrom(updated)
+
+    try {
+      await queue.add(
+        scheduled.jobData.actionType,
+        scheduled.jobData,
+        getActionJobOptions(scheduled.jobData.actionType, scheduled.jobId)
       )
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
-      await this.recordJobFailure(jobId, reason, false)
+      const { instance: failed } = await WorkflowInstance.updateWithRetry(
+        this.workflowId,
+        this.instanceId,
+        current => ({ save: current.applyJobFailure(scheduled.jobId, reason, false), result: undefined }),
+        this.#deps
+      )
+      if (failed !== null) this.syncFrom(failed)
       throw error
     }
   }
@@ -414,53 +427,45 @@ class WorkflowInstance {
   public static async getInstancesOfWorkflow (
     workflowId: string,
     offset: number,
-    limit: number
+    limit: number,
+    deps?: Partial<WorkflowInstanceDeps>
   ): Promise<WorkflowInstance[]> {
-    const { redis } = diContainer.cradle
-    const indexKey = `workflow-instances:${workflowId}`
-    const start = Math.max(0, offset)
-    const stop = start + Math.max(1, limit) - 1
-    const instanceIds = await redis.zrevrange(indexKey, start, stop)
-    if (instanceIds.length === 0) {
-      return []
-    }
-    const instances = await redis.mget(...instanceIds.map(id => `workflow-instance:${workflowId}:${id}`))
-    const missingIds = instanceIds.filter((_, index) => instances[index] === null)
-    if (missingIds.length > 0) {
-      await redis.zrem(indexKey, ...missingIds)
-    }
-    return instances.filter(instance => instance !== null).map(data => {
-      const parsed: unknown = JSON.parse(data)
-      return new WorkflowInstance(workflowInstanceStorageSchema.parse(parsed))
-    })
+    const records = await listInstanceRecords(workflowId, offset, limit, deps)
+    return records.map(record => new WorkflowInstance(record, true, deps))
   }
 
-  public static async getInstance (workflowId: string, instanceId: string): Promise<WorkflowInstance | null> {
-    const { redis } = diContainer.cradle
-    const instance = await redis.get(`workflow-instance:${workflowId}:${instanceId}`)
-    if (instance === null) {
-      return null
-    }
-    const parsed: unknown = JSON.parse(instance)
-    return new WorkflowInstance(workflowInstanceStorageSchema.parse(parsed))
+  public static async getInstance (
+    workflowId: string,
+    instanceId: string,
+    deps?: Partial<WorkflowInstanceDeps>
+  ): Promise<WorkflowInstance | null> {
+    const record = await loadInstanceRecord(workflowId, instanceId, deps)
+    return record === null ? null : new WorkflowInstance(record, true, deps)
+  }
+
+  private syncFrom (other: WorkflowInstance): void {
+    this.firstJobId = other.firstJobId
+    this.currentJobId = other.currentJobId
+    this.currentStateName = other.currentStateName
+    this.status = other.status
+    this.startedAt = other.startedAt
+    this.completedAt = other.completedAt
+    this.failureReason = other.failureReason
+    this.context = other.context
+    this.steps = other.steps
+    this.#definition = other.#definition
+    this.#version = other.#version
+    this.#persisted = other.#persisted
   }
 
   private async getDefinition (): Promise<StateMachineDefinition> {
-    if (this.#definition !== undefined) {
-      return this.#definition
-    }
-    const { prisma } = diContainer.cradle
+    if (this.#definition !== undefined) return this.#definition
+    const prisma = resolveInstanceDep('prisma', this.#deps)
     const workflow = await prisma.workflow.findUnique({ where: { id: this.workflowId } })
-    if (workflow === null) {
-      throw new Error('ERR_WORKFLOW_NOT_FOUND')
-    }
-    const definitionValue = workflow.definition
-    if (definitionValue === null) {
-      throw new Error('ERR_WORKFLOW_DEFINITION_NOT_FOUND')
-    }
-    const definition = stateMachineDefinitionSchema.parse(definitionValue)
-    this.#definition = definition
-    return definition
+    if (workflow === null) throw new Error('ERR_WORKFLOW_NOT_FOUND')
+    if (workflow.definition === null) throw new Error('ERR_WORKFLOW_DEFINITION_NOT_FOUND')
+    this.#definition = stateMachineDefinitionSchema.parse(workflow.definition)
+    return this.#definition
   }
 }
 

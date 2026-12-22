@@ -1,11 +1,10 @@
-import type { Job, JobsOptions } from 'bullmq'
-import { setTimeout as delay } from 'node:timers/promises'
+import type { JobsOptions } from 'bullmq'
 import { actionJsonSchema, type ActionCatalogEntry } from '@mudkipme/klinklang-domain'
 import { z, type ZodType } from 'zod'
 import type { WorkerType } from './base.ts'
 import { DiscordMessageWorker, discordMessageInputSchema, discordMessageOutputSchema } from './discord.ts'
 import { FediPostWorker, fediPostInputSchema, fediPostOutputSchema } from './fedi.ts'
-import type { ActionContract, ActionJobData, ActionJobResult } from './interfaces.ts'
+import type { ActionContract } from './interfaces.ts'
 import { RequestWorker, requestInputSchema, requestOutputSchema } from './request.ts'
 import { SCSSWorker, scssInputSchema, scssOutputSchema } from './scss.ts'
 import { RegexWorker, regexpInputSchema, regexpOutputSchema } from './string.ts'
@@ -200,36 +199,10 @@ export function isActionType (value: string): value is ActionType {
   return Object.hasOwn(actionRegistry, value)
 }
 
-function getActionRegistration<T extends ActionContract> (actionType: string): ActionRegistration<T> | undefined {
+export function getActionRegistration<T extends ActionContract> (actionType: string): ActionRegistration<T> | undefined {
   if (!isActionType(actionType)) return undefined
   // The key check above is the runtime boundary between queue data and typed registrations.
   return actionRegistry[actionType] as unknown as ActionRegistration<T>
-}
-
-async function runWithTimeout<T> (operation: Promise<T>, timeoutMs: number): Promise<T> {
-  const abortController = new AbortController()
-  const timeout = delay(timeoutMs, undefined, {
-    signal: abortController.signal,
-    ref: false
-  }).then(() => {
-    throw new Error(`ACTION_TIMEOUT: ${timeoutMs}ms`)
-  })
-  try {
-    return await Promise.race([operation, timeout])
-  } finally {
-    abortController.abort()
-  }
-}
-
-export async function processAction<T extends ActionContract> (
-  job: Job<ActionJobData<T>, ActionJobResult<T>>
-): Promise<ActionJobResult<T>> {
-  const registration = getActionRegistration<T>(job.data.actionType)
-  if (registration === undefined) throw new Error('UNKNOWN_ACTION_TYPE')
-  registration.inputSchema.parse(job.data.input)
-  const Worker = registration.worker
-  const processor = new Worker(job)
-  return await runWithTimeout(processor.handleJob(registration.outputSchema), registration.timeoutMs)
 }
 
 export function validateActionInput (actionType: string, input: unknown): string[] {

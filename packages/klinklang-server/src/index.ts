@@ -27,7 +27,7 @@ const launch = async (): Promise<void> => {
   const loadedConfig = await loadConfig()
   await runDatabaseMigrations(loadedConfig)
   await register(loadedConfig)
-  const { config, discordClient, prisma, notification, logger, worker, redis } = diContainer.cradle
+  const { config, discordClient, prisma, notification, logger, worker, queue, redis } = diContainer.cradle
   try {
     const discordToken = config.get('discord').token
     if (discordToken.length > 0) {
@@ -40,7 +40,7 @@ const launch = async (): Promise<void> => {
 
   await bootstrap({ config, prisma })
   const subscriber = await start({ config, prisma, notification, logger, redis })
-  const scheduler = await startCronScheduler({ prisma, redis, logger, notification })
+  const scheduler = await startCronScheduler({ prisma, queue, logger, notification })
   worker.run().catch((e: unknown) => {
     logger.error(e)
   })

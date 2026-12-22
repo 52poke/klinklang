@@ -50,7 +50,8 @@ export class RequestWorker extends ActionWorker<RequestAction> {
     const response = await fetch(this.input.url, {
       method: this.input.method,
       headers: this.input.headers,
-      body: this.input.body
+      body: this.input.body,
+      signal: this.signal
     })
     const body = await response.text()
     return {

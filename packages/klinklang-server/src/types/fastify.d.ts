@@ -8,6 +8,7 @@ import type { Config } from '../lib/config.ts'
 import type { PrismaClient } from '../lib/database.ts'
 import type { Notification } from '../lib/notification.ts'
 import type { MediaWikiOAuth } from '../lib/oauth.ts'
+import type { WorkflowRunner } from '../lib/workflow-runner.ts'
 import type { AuthenticatedUser } from '../models/user.ts'
 import type { FediverseService } from '../services/fediverse.ts'
 import type { TerminologyService } from '../services/terminology.ts'
@@ -37,6 +38,7 @@ declare module '@fastify/awilix' {
     discordClient: Client
     worker: Worker
     queue: Queue
+    workflowRunner: WorkflowRunner
     logger: Logger
     fediverseService: FediverseService
   }

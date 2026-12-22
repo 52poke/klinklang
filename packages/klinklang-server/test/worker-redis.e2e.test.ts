@@ -1,5 +1,5 @@
 import { diContainer } from '@fastify/awilix'
-import type { Workflow } from '@mudkipme/klinklang-prisma'
+import type { PrismaClient, Workflow } from '@mudkipme/klinklang-prisma'
 import { asValue } from 'awilix'
 import { Queue, QueueEvents, type RedisOptions, Worker } from 'bullmq'
 import { Redis } from 'ioredis'
@@ -7,11 +7,12 @@ import { equal, ok, rejects } from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { promisify } from 'node:util'
-import { processAction } from '../src/actions/register.ts'
+import { pino } from 'pino'
 import type { ActionJobData, ActionJobResult } from '../src/actions/interfaces.ts'
 import type { RegExpAction } from '../src/actions/string.ts'
 import type { Config } from '../src/lib/config.ts'
 import { RedisSessionStore } from '../src/lib/session-store.ts'
+import { WorkflowRunner } from '../src/lib/workflow-runner.ts'
 import WorkflowInstance from '../src/models/workflow-instance.ts'
 
 const redisUrl = process.env.KLINKLANG_TEST_REDIS_URL
@@ -65,14 +66,6 @@ void test('executes a BullMQ job and persists its instance in real Redis', {
   const queueName = `klinklang-test-${randomUUID()}`
   const queue = new Queue<ActionJobData<RegExpAction>, ActionJobResult<RegExpAction>>(queueName, { connection })
   const queueEvents = new QueueEvents(queueName, { connection })
-  const worker = new Worker<ActionJobData<RegExpAction>, ActionJobResult<RegExpAction>>(
-    queueName,
-    async job => await processAction(job),
-    { connection }
-  )
-  const workflowId = randomUUID()
-  let instanceId: string | undefined = undefined
-
   const config = {
     get: (key: string) => {
       if (key === 'workflow') {
@@ -81,6 +74,21 @@ void test('executes a BullMQ job and persists its instance in real Redis', {
       throw new Error(`Unexpected config key: ${key}`)
     }
   }
+  const runner = new WorkflowRunner({
+    config: config as unknown as Config,
+    prisma: {} as unknown as PrismaClient,
+    redis,
+    queue,
+    logger: pino({ enabled: false })
+  })
+  const worker = new Worker<ActionJobData<RegExpAction>, ActionJobResult<RegExpAction>>(
+    queueName,
+    async job => await runner.runActionJob(job),
+    { connection }
+  )
+  const workflowId = randomUUID()
+  let instanceId: string | undefined = undefined
+
   diContainer.register({
     config: asValue(config as unknown as Config),
     redis: asValue(redis),

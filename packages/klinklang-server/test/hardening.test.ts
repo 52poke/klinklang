@@ -5,70 +5,21 @@ import type { Job, Queue } from 'bullmq'
 import { deepEqual, equal, ok, rejects } from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Redis } from 'ioredis'
-import type { Logger } from 'pino'
+import { pino, type Logger } from 'pino'
 import { ActionWorker } from '../src/actions/base.ts'
 import type { ActionJobData, ActionJobResult } from '../src/actions/interfaces.ts'
-import { processAction } from '../src/actions/register.ts'
-import { requestOutputSchema, type RequestAction, type RequestActionOutput } from '../src/actions/request.ts'
+import { actionRegistry, type ActionRegistration } from '../src/actions/register.ts'
+import type { RequestAction, RequestActionOutput } from '../src/actions/request.ts'
 import type { Config } from '../src/lib/config.ts'
-import { getTimerDelay, MAX_TIMER_DELAY_MS } from '../src/lib/cron.ts'
 import { buildTopicWorkflowMap } from '../src/lib/eventbus.ts'
 import { isValidJSONPath } from '../src/lib/workflow-runtime-validation.ts'
+import { WorkflowRunner } from '../src/lib/workflow-runner.ts'
 import { validateWorkflowCreatePayload } from '../src/lib/workflow-validation.ts'
 import { outputUser } from '../src/models/user.ts'
 import WorkflowInstance, { type WorkflowInstanceData } from '../src/models/workflow-instance.ts'
 import { canViewWorkflow } from '../src/models/workflow.ts'
 import { FediverseService } from '../src/services/fediverse.ts'
-
-class RedisMock {
-  readonly data = new Map<string, string>()
-  readonly expirations: Array<{ key: string; seconds: number }> = []
-  readonly ranges: Array<{ key: string; start: number; stop: number }> = []
-
-  async set (key: string, value: string, _mode?: string, seconds?: number): Promise<'OK'> {
-    await Promise.resolve()
-    this.data.set(key, value)
-    if (seconds !== undefined) {
-      this.expirations.push({ key, seconds })
-    }
-    return 'OK'
-  }
-
-  async get (key: string): Promise<string | null> {
-    await Promise.resolve()
-    return this.data.get(key) ?? null
-  }
-
-  async zadd (): Promise<number> {
-    await Promise.resolve()
-    this.data.set('__sorted-set__', '1')
-    return 1
-  }
-
-  async zremrangebyscore (): Promise<number> {
-    await Promise.resolve()
-    this.data.set('__score-prune__', '1')
-    return 0
-  }
-
-  async zremrangebyrank (): Promise<number> {
-    await Promise.resolve()
-    this.data.set('__rank-prune__', '1')
-    return 0
-  }
-
-  async expire (key: string, seconds: number): Promise<number> {
-    await Promise.resolve()
-    this.expirations.push({ key, seconds })
-    return 1
-  }
-
-  async zrevrange (key: string, start: number, stop: number): Promise<string[]> {
-    await Promise.resolve()
-    this.ranges.push({ key, start, stop })
-    return []
-  }
-}
+import { InMemoryRedis } from './support/in-memory-redis.ts'
 
 class SuccessfulRequestWorker extends ActionWorker<RequestAction> {
   public process (): RequestActionOutput {
@@ -99,11 +50,6 @@ void test('public user output strips nested Fediverse credentials defensively', 
 
   deepEqual(output.fediAccounts, [{ id: 'account-id', subject: '@test@example.com' }])
   equal(JSON.stringify(output).includes('must-not-leak'), false)
-})
-
-void test('cron timer delay is capped at the Node timer limit', () => {
-  equal(getTimerDelay(1_000), 1_000)
-  equal(getTimerDelay(MAX_TIMER_DELAY_MS + 1), MAX_TIMER_DELAY_MS)
 })
 
 void test('workflow validation rejects invalid predicates and JSONPath expressions', () => {
@@ -168,9 +114,19 @@ void test('workflow validation rejects invalid predicates and JSONPath expressio
 })
 
 void test('action schemas reject invalid runtime inputs before worker execution', async () => {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- construct the minimal Job surface read by processAction
+  const redis = new InMemoryRedis()
+  const runner = new WorkflowRunner({
+    config: { get: () => ({ instanceRetentionSeconds: 3600, instanceHistoryLimit: 100 }) } as unknown as Config,
+    prisma: {} as unknown as PrismaClient,
+    redis: redis as unknown as Redis,
+    queue: {} as unknown as Queue,
+    logger: pino({ enabled: false })
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- construct the minimal Job surface read by WorkflowRunner
   const job = {
     id: 'invalid-job',
+    attemptsMade: 0,
+    opts: { attempts: 1 },
     data: {
       actionType: 'REQUEST',
       input: { method: 'GET', url: 'not-a-url' },
@@ -180,7 +136,7 @@ void test('action schemas reject invalid runtime inputs before worker execution'
     }
   } as Job<ActionJobData<RequestAction>, ActionJobResult<RequestAction>>
 
-  await rejects(processAction(job))
+  await rejects(runner.runActionJob(job))
 })
 
 void test('private workflow visibility is restricted to its owner', () => {
@@ -257,13 +213,13 @@ void test('workflow instance is persisted before enqueue and remains failed at a
     updatedAt: new Date(0),
     userId: null
   }
-  const redis = new RedisMock()
+  const redis = new InMemoryRedis()
   let persistedBeforeEnqueue = false
   let definitionLookupCount = 0
   const queue = {
     add: async (_name: string, data: ActionJobData<RequestAction>, options: { jobId: string }) => {
       await Promise.resolve()
-      persistedBeforeEnqueue = redis.data.has(`workflow-instance:${workflowId}:${data.instanceId}`)
+      persistedBeforeEnqueue = redis.strings.has(`workflow-instance:${workflowId}:${data.instanceId}`)
       return { id: options.jobId }
     }
   }
@@ -284,25 +240,43 @@ void test('workflow instance is persisted before enqueue and remains failed at a
       throw new Error(`Unexpected config key: ${key}`)
     }
   }
+  const deps = {
+    config: config as unknown as Config,
+    redis: redis as unknown as Redis,
+    queue: queue as unknown as Queue,
+    prisma: prisma as unknown as PrismaClient
+  }
 
   diContainer.register({
-    config: asValue(config as unknown as Config),
-    redis: asValue(redis as unknown as Redis),
-    queue: asValue(queue as unknown as Queue),
-    prisma: asValue(prisma as unknown as PrismaClient)
+    config: asValue(deps.config),
+    redis: asValue(deps.redis),
+    queue: asValue(deps.queue),
+    prisma: asValue(deps.prisma)
   })
 
-  const instance = await WorkflowInstance.create(workflow)
+  const instance = await WorkflowInstance.create(workflow, undefined, undefined, deps)
   ok(persistedBeforeEnqueue)
   const initiallySaved = await redis.get(`workflow-instance:${workflowId}:${instance.instanceId}`)
   ok(initiallySaved !== null)
   ok('definition' in (JSON.parse(initiallySaved) as Record<string, unknown>))
   equal(JSON.stringify(instance).includes('definition'), false)
 
-  // The worker only reads id and data; using a complete BullMQ Job would require a live queue.
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- construct the minimal Job surface read by ActionWorker
+  const registration: ActionRegistration<RequestAction> = {
+    ...actionRegistry.REQUEST,
+    worker: SuccessfulRequestWorker
+  }
+  const runner = new WorkflowRunner({
+    ...deps,
+    logger: pino({ enabled: false }),
+    resolveAction: <T extends { input: unknown; output: unknown }>() => (
+      registration as unknown as ActionRegistration<T>
+    )
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- construct the minimal Job surface read by WorkflowRunner
   const job = {
     id: instance.firstJobId,
+    attemptsMade: 0,
+    opts: { attempts: 1 },
     data: {
       actionType: 'REQUEST',
       input: { method: 'GET', url: 'https://example.test' },
@@ -311,16 +285,16 @@ void test('workflow instance is persisted before enqueue and remains failed at a
       stateName: 'Start'
     }
   } as Job<ActionJobData<RequestAction>, ActionJobResult<RequestAction>>
-  await new SuccessfulRequestWorker(job).handleJob(requestOutputSchema)
+  await runner.runActionJob(job)
 
   const saved = await redis.get(`workflow-instance:${workflowId}:${instance.instanceId}`)
   ok(saved !== null)
   const data = JSON.parse(saved) as WorkflowInstanceData
   equal(data.status, 'failed')
   equal(definitionLookupCount, 0)
-  ok(redis.expirations.some(entry => entry.seconds === 3600))
+  equal(redis.expirations.get(`workflow-instance:${workflowId}:${instance.instanceId}`), 3600)
 
-  await WorkflowInstance.getInstancesOfWorkflow(workflowId, 10, 20)
+  await WorkflowInstance.getInstancesOfWorkflow(workflowId, 10, 20, deps)
   deepEqual(redis.ranges.at(-1), {
     key: `workflow-instances:${workflowId}`,
     start: 10,

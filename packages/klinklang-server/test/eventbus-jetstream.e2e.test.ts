@@ -1,5 +1,5 @@
 import { diContainer } from '@fastify/awilix'
-import type { Workflow } from '@mudkipme/klinklang-prisma'
+import type { PrismaClient, Workflow } from '@mudkipme/klinklang-prisma'
 import { asValue } from 'awilix'
 import { Queue, Worker, type JobsOptions } from 'bullmq'
 import { Redis } from 'ioredis'
@@ -18,10 +18,10 @@ import pino from 'pino'
 import { connect, headers } from '@nats-io/transport-node'
 import { jetstream, jetstreamManager } from '@nats-io/jetstream'
 import type { ActionJobData, ActionJobResult } from '../src/actions/interfaces.ts'
-import { processAction } from '../src/actions/register.ts'
 import type { RegExpAction } from '../src/actions/string.ts'
 import type { Config } from '../src/lib/config.ts'
 import Subscriber, { eventSubject } from '../src/lib/eventbus.ts'
+import { WorkflowRunner } from '../src/lib/workflow-runner.ts'
 import WorkflowInstance from '../src/models/workflow-instance.ts'
 
 const redisUrl = process.env.KLINKLANG_TEST_REDIS_URL
@@ -112,9 +112,17 @@ void test('Timburr → JetStream → Klinklang → BullMQ preserves routing, tri
     db: Number(redisAddress.pathname.slice(1) === '' ? 0 : redisAddress.pathname.slice(1)),
     maxRetriesPerRequest: null
   }
+  const config = { get: () => ({ instanceRetentionSeconds: 3600, instanceHistoryLimit: 100 }) }
   const queue = new Queue<ActionJobData<RegExpAction>, ActionJobResult<RegExpAction>>(`jetstream-test-${id}`, { connection })
+  const runner = new WorkflowRunner({
+    config: config as unknown as Config,
+    prisma: {} as unknown as PrismaClient,
+    redis,
+    queue,
+    logger: pino({ level: 'silent' })
+  })
   const worker = new Worker<ActionJobData<RegExpAction>, ActionJobResult<RegExpAction>>(
-    queue.name, async job => await processAction(job), { connection }
+    queue.name, async job => await runner.runActionJob(job), { connection }
   )
   cleanup.push(async () => {
     await worker.close()
@@ -127,7 +135,6 @@ void test('Timburr → JetStream → Klinklang → BullMQ preserves routing, tri
       await unprefixed.quit()
     }
   })
-  const config = { get: () => ({ instanceRetentionSeconds: 3600, instanceHistoryLimit: 100 }) }
   diContainer.register({ config: asValue(config as unknown as Config), redis: asValue(redis), queue: asValue(queue) })
   await Promise.all([queue.waitUntilReady(), worker.waitUntilReady()])
 
