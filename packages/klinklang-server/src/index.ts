@@ -118,5 +118,5 @@ process.on('unhandledRejection', (err) => {
 
 launch().catch((e: unknown) => {
   process.stderr.write(`${e instanceof Error ? e.message : String(e)}\n`)
-  process.exitCode = 1
+  process.exit(1)
 })

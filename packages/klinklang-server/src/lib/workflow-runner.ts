@@ -32,7 +32,6 @@ export interface WorkflowRunnerDeps {
   redis: Redis
   queue: Queue
   logger: Logger
-  resolveAction?: ActionResolver
 }
 
 export class WorkflowRunner {
@@ -40,15 +39,13 @@ export class WorkflowRunner {
   readonly #instanceDeps: WorkflowInstanceDeps
   readonly #resolveAction: ActionResolver
 
-  public constructor (deps: WorkflowRunnerDeps) {
-    this.#deps = deps
-    this.#instanceDeps = {
-      config: deps.config,
-      prisma: deps.prisma,
-      redis: deps.redis,
-      queue: deps.queue
-    }
-    this.#resolveAction = deps.resolveAction ?? getActionRegistration
+  public constructor (
+    { config, prisma, redis, queue, logger }: WorkflowRunnerDeps,
+    resolveAction: ActionResolver = getActionRegistration
+  ) {
+    this.#deps = { config, prisma, redis, queue, logger }
+    this.#instanceDeps = { config, prisma, redis, queue }
+    this.#resolveAction = resolveAction
   }
 
   public async processJob (job: Job): Promise<unknown> {

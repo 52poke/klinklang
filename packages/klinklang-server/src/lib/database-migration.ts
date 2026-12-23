@@ -264,47 +264,43 @@ const inspectMigrationState: MigrationInspector = async (databaseUrl) => {
     let migrationRecords = 0
     let appliedMigrations: string[] = []
     if (tables.includes('_prisma_migrations')) {
-      const [countResult, appliedResult] = await Promise.all([
-        client.query<{ count: number }>(
-          'SELECT COUNT(*)::int AS count FROM "_prisma_migrations"'
-        ),
-        client.query<{ migrationName: string }>(`
-          SELECT migration_name AS "migrationName"
-          FROM "_prisma_migrations"
-          WHERE finished_at IS NOT NULL
-            AND rolled_back_at IS NULL
-        `)
-      ])
+      const countResult = await client.query<{ count: number }>(
+        'SELECT COUNT(*)::int AS count FROM "_prisma_migrations"'
+      )
+      const appliedResult = await client.query<{ migrationName: string }>(`
+        SELECT migration_name AS "migrationName"
+        FROM "_prisma_migrations"
+        WHERE finished_at IS NOT NULL
+          AND rolled_back_at IS NULL
+      `)
       migrationRecords = countResult.rows[0]?.count ?? 0
       appliedMigrations = appliedResult.rows.map(({ migrationName }) => migrationName)
     }
 
-    const [columnsResult, constraintsResult, indexesResult] = await Promise.all([
-      client.query<{
-        tableName: string
-        columnName: string
-        udtName: string
-        isNullable: 'YES' | 'NO'
-      }>(`
-        SELECT
-          table_name AS "tableName",
-          column_name AS "columnName",
-          udt_name AS "udtName",
-          is_nullable AS "isNullable"
-        FROM information_schema.columns
-        WHERE table_schema = current_schema()
-      `),
-      client.query<{ name: string }>(`
-        SELECT constraint_name AS name
-        FROM information_schema.table_constraints
-        WHERE constraint_schema = current_schema()
-      `),
-      client.query<{ name: string }>(`
-        SELECT indexname AS name
-        FROM pg_indexes
-        WHERE schemaname = current_schema()
-      `)
-    ])
+    const columnsResult = await client.query<{
+      tableName: string
+      columnName: string
+      udtName: string
+      isNullable: 'YES' | 'NO'
+    }>(`
+      SELECT
+        table_name AS "tableName",
+        column_name AS "columnName",
+        udt_name AS "udtName",
+        is_nullable AS "isNullable"
+      FROM information_schema.columns
+      WHERE table_schema = current_schema()
+    `)
+    const constraintsResult = await client.query<{ name: string }>(`
+      SELECT constraint_name AS name
+      FROM information_schema.table_constraints
+      WHERE constraint_schema = current_schema()
+    `)
+    const indexesResult = await client.query<{ name: string }>(`
+      SELECT indexname AS name
+      FROM pg_indexes
+      WHERE schemaname = current_schema()
+    `)
 
     return classifyMigrationSchema({
       migrationRecords,

@@ -265,13 +265,10 @@ void test('workflow instance is persisted before enqueue and remains failed at a
     ...actionRegistry.REQUEST,
     worker: SuccessfulRequestWorker
   }
-  const runner = new WorkflowRunner({
-    ...deps,
-    logger: pino({ enabled: false }),
-    resolveAction: <T extends { input: unknown; output: unknown }>() => (
-      registration as unknown as ActionRegistration<T>
-    )
-  })
+  const runner = new WorkflowRunner(
+    { ...deps, logger: pino({ enabled: false }) },
+    <T extends { input: unknown; output: unknown }>() => registration as unknown as ActionRegistration<T>
+  )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- construct the minimal Job surface read by WorkflowRunner
   const job = {
     id: instance.firstJobId,

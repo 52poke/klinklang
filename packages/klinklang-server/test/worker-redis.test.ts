@@ -1,3 +1,4 @@
+import { asClass, asValue, createContainer } from 'awilix'
 import type { PrismaClient, Workflow } from '@mudkipme/klinklang-prisma'
 import type { Job, JobsOptions, Queue } from 'bullmq'
 import type { Redis } from 'ioredis'
@@ -238,11 +239,10 @@ void describe('worker and Redis integration', () => {
       sideEffect: 'none',
       idempotency: 'idempotent'
     }
-    const timeoutRunner = new WorkflowRunner({
-      ...deps,
-      logger: pino({ enabled: false }),
-      resolveAction: <T extends ActionContract>() => hangingRegistration as unknown as ActionRegistration<T>
-    })
+    const timeoutRunner = new WorkflowRunner(
+      { ...deps, logger: pino({ enabled: false }) },
+      <T extends ActionContract>() => hangingRegistration as unknown as ActionRegistration<T>
+    )
     const instance = await WorkflowInstance.create(
       regexpWorkflow,
       { type: 'TRIGGER_MANUAL' },
@@ -292,11 +292,10 @@ void describe('worker and Redis integration', () => {
       sideEffect: 'none',
       idempotency: 'idempotent'
     }
-    const cancelRunner = new WorkflowRunner({
-      ...deps,
-      logger: pino({ enabled: false }),
-      resolveAction: <T extends ActionContract>() => cancellingRegistration as unknown as ActionRegistration<T>
-    })
+    const cancelRunner = new WorkflowRunner(
+      { ...deps, logger: pino({ enabled: false }) },
+      <T extends ActionContract>() => cancellingRegistration as unknown as ActionRegistration<T>
+    )
     instanceRef = await WorkflowInstance.create(
       regexpWorkflow,
       { type: 'TRIGGER_MANUAL' },
@@ -323,5 +322,20 @@ void describe('worker and Redis integration', () => {
     equal(persisted.status, 'cancelled')
     equal(persisted.failureReason, 'Stopped mid-flight.')
     equal(queuedJobs.length, 0)
+  })
+
+  void test('resolves WorkflowRunner cleanly through an Awilix proxy container', () => {
+    const container = createContainer()
+    container.register({
+      config: asValue(deps.config),
+      prisma: asValue(deps.prisma),
+      redis: asValue(deps.redis),
+      queue: asValue(deps.queue),
+      logger: asValue(pino({ enabled: false })),
+      workflowRunner: asClass(WorkflowRunner).singleton()
+    })
+
+    const resolved = container.resolve<WorkflowRunner>('workflowRunner')
+    ok(resolved instanceof WorkflowRunner)
   })
 })
